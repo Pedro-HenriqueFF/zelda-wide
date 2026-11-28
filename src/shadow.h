@@ -118,6 +118,10 @@ public:
     std::string summary() const;                  // one line for --trace
     static constexpr int kPool = 48;              // the screens on a fully zoomed-out canvas (7 x 5 = 35) and the ones kept two screens from Link, with a spare for the capture of the screen he leaves
     ShadowGame pool[kPool];
+    int handOffsDone = 0, handOffsNo = 0; std::string lastHandOff = "none yet", lastHandOffNo = "none yet";
+    std::vector<std::string> events; int updates = 0;     // (debugging: the last kMaxEvents lifecycle events with the update count, shadow_debug.txt)
+    static constexpr size_t kMaxEvents = 80;
+    void note(const char* fmt, ...);   // (debugging: how the last hand-off to the real game went)
     int captures = 0, captureFailures = 0; const char* lastCaptureFailure = nullptr;   // (debugging: shadow_debug.txt)
     int forceSpinSteps = 0;                       // (tests) a fixed number of frames per real frame for spinning shadows, whatever the thread count
     uint8_t wanted[128] = {};                     // the screens on the canvas (set by the compositor every picture): they get a shadow, whatever the zoom

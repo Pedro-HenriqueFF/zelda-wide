@@ -103,7 +103,7 @@ Widescreen::ShadowPlan Widescreen::planShadows(const Nes& nes, const ViewSnapsho
     // (and in play whenever the game's own picture has no monster sprites at all: the frame in which the game changes mode, or the first ones of a screen, are drawn without them)
     bool gameDrawsMonsters = false;
     for (int i = kFirstObjectOam; i < kOamEntries && !gameDrawsMonsters; i++) { const uint8_t* o = &nes.ppu.oam[i * 4]; gameDrawsMonsters = o[0] < 0xEF && o[0] + 1 + 16 > HUD_H && !hudSpriteEntry(nes.ppu.oam, i); }   // (objects use OAM entries 24-63: SpriteOffsets, Z_01.asm 5007)
-    p.bridge = shadows && shadows->bridgeGame() && p.scene && (view.mode == kModeEnter || view.mode == kModeLeaveCave || view.mode == kModeLeave || (view.mode == kModePlay && (shadows->bridgeShowsInPlay() || !gameDrawsMonsters)));
+    p.bridge = shadows && shadows->bridgeGame() && p.scene && (hideGameMonstersOnce || view.mode == kModeEnter || view.mode == kModeLeaveCave || view.mode == kModeLeave || (view.mode == kModePlay && (shadows->bridgeShowsInPlay() || !gameDrawsMonsters)));
     return p;
 }
 

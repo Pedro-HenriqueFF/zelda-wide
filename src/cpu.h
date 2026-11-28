@@ -16,6 +16,8 @@ public:
         a = o.a; x = o.x; y = o.y; sp = o.sp; p = o.p; pc = o.pc; totalCycles = o.totalCycles; badOpcode = o.badOpcode;
         nmiPending = o.nmiPending; nmiActive = o.nmiActive; nmiReturnSp = o.nmiReturnSp;
     }
+    bool nmiWaiting() const { return nmiPending; }    // an NMI is queued: the next step() services it
+    void addCycles(uint64_t n) { totalCycles += n; }  // time passed without executing (Nes::runFrame's idle fast-forward)
     bool inNmi() const { return nmiActive; }   // an NMI handler is running (from its entry until the RTI that returns to where the NMI came in)
 
     uint8_t  a = 0, x = 0, y = 0, sp = 0xFD, p = 0x24;

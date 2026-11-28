@@ -28,6 +28,13 @@ void Nes::runFrame() {
             lagCycles += c;
             continue;
         }
+        if (idleSkip && ppu.lite && !cpu.inNmi() && !cpu.nmiWaiting() && !dmaStall && cpu.pc >= 0x8000) {
+            const int jmps = (ppu.dotsToVblank() - kIdleMarginDots) / 9;       // (a JMP abs is 3 cycles = 9 dots)
+            if (jmps > 0 && cpuRead(cpu.pc) == 0x4C && cpuRead((uint16_t)(cpu.pc + 1)) == (cpu.pc & 0xFF) && cpuRead((uint16_t)(cpu.pc + 2)) == (cpu.pc >> 8)) {
+                cpu.addCycles(3ull * jmps); ppu.step(9 * jmps);
+                continue;
+            }
+        }
         int cycles = cpu.step();
         if (dmaStall) { cycles += dmaStall; dmaStall = 0; }
         ppu.step(cycles * 3);

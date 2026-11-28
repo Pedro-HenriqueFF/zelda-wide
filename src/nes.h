@@ -38,8 +38,12 @@ public:
     // next vblank's NMI is lost and the game runs at half speed (Z_07.asm 388-526). With lagFree the picture waits at the end of the visible
     // area (the PPU stands still, the CPU goes on) until the handler is done, for at most kLagBudget CPU cycles.
     bool    lagFree = false;
+    // Lite frames only: when the CPU idles in the game's main loop (`JMP` to itself, Zelda's LoopForever, between two NMIs) the dots up to
+    // the next vblank are stepped in one go instead of one JMP at a time. The state afterwards is identical (tests compare it).
+    bool    idleSkip = true;
     int     lagCycles = 0;                       // the CPU cycles given to the handler that way in the last frame
     static constexpr int kLagBudget = 45000;
+    static constexpr int kIdleMarginDots = 400;                   // the idle fast-forward stops this many dots short of vblank (an odd frame's short line, the NMI edge)
 private:
     bool    strobe = false;
     uint8_t padShift = 0;

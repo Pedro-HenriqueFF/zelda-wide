@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include "parallel.h"
 #include "zelda_ram.h"
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 
@@ -223,10 +224,18 @@ ShadowGame* ShadowSet::alloc() {
     return nullptr;
 }
 
+void ShadowSet::note(const char* fmt, ...) {
+    char b[200]; int n = std::snprintf(b, sizeof b, "u%d ", updates);
+    va_list ap; va_start(ap, fmt); std::vsnprintf(b + n, sizeof b - n, fmt, ap); va_end(ap);
+    if (events.size() >= kMaxEvents) events.erase(events.begin());
+    events.push_back(b);
+}
+
 void ShadowSet::armHandOff(const Nes& real) {
     handOffArmed = true; bridge = nullptr; bridgeHold = 0;
     if (!enabled) return;
     for (ShadowGame* g : active) if (g->visible() && g->room() == (int)real.ram[kRoomId]) bridge = g;
+    note("armHandOff room %02X: %s", real.ram[kRoomId], bridge ? "bridge = its shadow" : "NO visible shadow of it");
 }
 
 // The real game is in plain play in a room the shadows were not planned for: shadows that are still neighbours go on as they are (nothing is respawned), the
@@ -239,7 +248,7 @@ void ShadowSet::reconcile(Nes& real) {
         const int dx = (g->room() & 15) - (room & 15), dy = (g->room() >> 4) - (room >> 4);
         if (g == bridge) { keep.push_back(g); continue; }             // (the screen Link has entered: its monsters are the real game's now; the shadow only bridges the picture, and goes on until it is dropped)
         if (g->room() != room && ((std::abs(dx) <= kKeepRadius && std::abs(dy) <= kKeepRadius) || wanted[g->room()]) && g->state() != ShadowGame::State::Failed) keep.push_back(g);   // (two screens away: only kept, never started: walking in and out quickly must not make them start afresh)
-        else g->reset();
+        else { note("reconcile base %02X: reset shadow %02X (%s)", room, g->room(), g->room() == room ? "its screen is the real one now" : g->state() == ShadowGame::State::Failed ? "failed" : "too far"); g->reset(); }
     }
     active = keep; base = room;
     for (int i = 0; i < 8; i++) {
@@ -347,6 +356,7 @@ void ShadowSet::animate(Nes* real) { if (!enabled) return; if (real && real->ram
 static bool worldGone(uint8_t mode) { return mode <= kModeFileSelect || mode == kModeContinue || mode == kModeSave || mode >= kModeDeath; }
 
 void ShadowSet::update(Nes& real) {
+    updates++;
     if (!enabled) { handOffArmed = false; lastMode = -1; if (!active.empty() || base >= 0) clear(); return; }
     const uint8_t mode = real.ram[kGameMode];
     const int level = real.ram[kCurLevel];
@@ -361,7 +371,7 @@ void ShadowSet::update(Nes& real) {
     dropDelay = -1;
     // The overworld goes on in every other mode: scrolls, caves, stairs, the walk in and out. The shadows are stepped once per frame like the real game would.
     if (mode == kModeLeave && level == 0) {                           // Link is leaving the screen: it carries on as a shadow from exactly this state
-        if (!departed) { departed = true; if (ShadowGame* g = capture(real, real.ram[kRoomId])) { bridge = g; bridgeHold = 0; } }   // (the picture of mode 6 has no monsters either: the shadow stands in for them)
+        if (!departed) { departed = true; if (ShadowGame* g = capture(real, real.ram[kRoomId])) { bridge = g; bridgeHold = 0; note("mode 6: captured room %02X", real.ram[kRoomId]); } else note("mode 6: capture of room %02X FAILED", real.ram[kRoomId]); }   // (the picture of mode 6 has no monsters either: the shadow stands in for them)
     } else if (mode != kModeStairs) departed = false;
     // A cave, stairs or a dungeon entrance: the screen Link stood on carries on as a shadow from the start of the walk in (RoomId may already be the cellar's). The game hides its
     // monsters from the picture of the walk on, so the shadow's are drawn instead (Widescreen::render).
@@ -381,6 +391,14 @@ void ShadowSet::update(Nes& real) {
     if (level == 0 && (mode == kModeEnter || mode == kModePlay || mode == kModeLeaveCave)) carryTiles(real);   // (mode $A: the overworld is laid out again behind the fade)
     if (handOffArmed && mode == kModePlay) {                          // Link has walked into the screen and the game plays again: the shadow's creatures take over where the shadow is NOW
         const ShadowGame::HandOff r = tryHandOff(real);               // (not earlier: the game does not move its monsters while Link walks in, the shadow does)
+        {   // (debugging: shadow_debug.txt says what became of the hand-off)
+            static const char* names[] = {"idle", "spin-up", "settling", "ready", "FAILED"};
+            const ShadowGame* found = nullptr; for (const ShadowGame* g : active) if (g->room() == (int)real.ram[kRoomId]) found = g;
+            char b[160]; std::snprintf(b, sizeof b, "room %02X: %s (shadow %s, %d frames, mode %02X)", real.ram[kRoomId], r == ShadowGame::HandOff::Done ? "done" : "NOT done", found ? names[(int)found->state()] : "missing", found ? found->frames() : 0, mode);
+            lastHandOff = b; (r == ShadowGame::HandOff::Done ? handOffsDone : handOffsNo)++;
+            if (r != ShadowGame::HandOff::Done) lastHandOffNo = b;
+            note("hand-off %s", b);
+        }
         handOffArmed = false; if (r != ShadowGame::HandOff::Done) retire(real.ram[kRoomId]);
     }
     if (plain)
@@ -408,12 +426,14 @@ ShadowGame* ShadowSet::capture(const Nes& real, int room) {
 
 // Nothing could be taken over from the shadow of the screen Link is in: it is dropped (two simulations of one screen would run side by side).
 void ShadowSet::retire(int room) {
+    note("retire room %02X (nothing was handed over)", room);
     for (ShadowGame* g : active) if (g->room() == room) { g->reset(); if (g == bridge) { bridge = nullptr; bridgeHold = 0; } }
     pruneIdle();
 }
 
 // The entered screen's shadow has done its bridging: the real game's monsters are the only ones now.
 void ShadowSet::dropBridge() {
+    note("dropBridge room %02X", bridge->room());
     bridge->reset();
     active.erase(std::remove(active.begin(), active.end(), bridge), active.end());
     bridge = nullptr;
@@ -463,6 +483,8 @@ bool ShadowSet::dump(const char* path) const {
     FILE* f = std::fopen(path, "w");
     if (!f) return false;
     std::fprintf(f, "%s\n", summary().c_str());
+    std::fprintf(f, "\nhand-offs to the real game: %d done, %d not done; last: %s; last NOT done: %s\n", handOffsDone, handOffsNo, lastHandOff.c_str(), lastHandOffNo.c_str());
+    std::fprintf(f, "\nlifecycle events (u = update count; the newest last):\n"); for (const std::string& e : events) std::fprintf(f, "  %s\n", e.c_str());
     std::fprintf(f, "\ncaptures of the screen Link leaves: %d made, %d failed (last failure: %s); pool in use: %d of %d\n", captures, captureFailures, lastCaptureFailure ? lastCaptureFailure : "none", (int)active.size(), kPool);
     for (const ShadowGame* g : active) {
         const Nes& n = g->nes();

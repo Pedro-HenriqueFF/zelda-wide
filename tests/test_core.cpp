@@ -417,6 +417,34 @@ static void testLagFree() {
     CHECK(nes.ram[0] >= 9);
 }
 
+// ---------------------------------------------------------------- the idle fast-forward of lite frames (Nes::idleSkip)
+static void testIdleSkip() {
+    // reset: NMI on, rendering on, then Zelda's LoopForever (JMP to itself); the NMI handler counts and burns a few hundred cycles
+    const std::vector<uint8_t> code = {0x78, 0xA9, 0x80, 0x8D, 0x00, 0x20, 0xA9, 0x18, 0x8D, 0x01, 0x20, 0x4C, 0x0B, 0xC0,
+                                       0xE6, 0x10, 0xA2, 0x40, 0xCA, 0xD0, 0xFD, 0x40};
+    auto on = std::make_unique<Nes>(), off = std::make_unique<Nes>();
+    boot(*on, makeRom(code, 0xC00E)); boot(*off, makeRom(code, 0xC00E));
+    off->idleSkip = false; on->ppu.lite = off->ppu.lite = true;
+    bool same = true;
+    for (int f = 0; f < 90; f++) {
+        on->runFrame(); off->runFrame();
+        if (f == 40) { on->ppu.ctrl &= 0x7F; off->ppu.ctrl &= 0x7F; }                     // (NMI off for a while: the loop runs into vblank without an interrupt)
+        if (f == 50) { on->ppu.ctrl |= 0x80; off->ppu.ctrl |= 0x80; }
+        same = same && on->cpu.pc == off->cpu.pc && on->cpu.totalCycles == off->cpu.totalCycles && on->cpu.a == off->cpu.a && on->cpu.x == off->cpu.x && on->cpu.sp == off->cpu.sp
+            && on->ppu.scanline == off->ppu.scanline && on->ppu.cycle == off->ppu.cycle && on->ppu.status == off->ppu.status && std::memcmp(on->ram, off->ram, sizeof on->ram) == 0;
+    }
+    CHECK(same);
+    CHECK(on->ram[0x10] > 50);                                                                 // (the game really ran)
+    {   // cost: the idle frames are skipped
+        auto a = std::make_unique<Nes>(), b = std::make_unique<Nes>(); boot(*a, makeRom(code, 0xC00E)); boot(*b, makeRom(code, 0xC00E));
+        b->idleSkip = false; a->ppu.lite = b->ppu.lite = true;
+        auto time = [&](Nes& n) { auto t0 = std::chrono::steady_clock::now(); for (int f = 0; f < 300; f++) n.runFrame(); return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+        const double ta = time(*a), tb = time(*b);
+        std::printf("lite frame: idle skip %.3f ms, without %.3f ms\n", ta / 300, tb / 300);
+        CHECK(ta < tb);
+    }
+}
+
 // ---------------------------------------------------------------- shadow games: Nes::cloneFrom and the lite PPU
 static void testClone() {
     auto src = std::make_unique<Nes>(); boot(*src, makeRenderRom(0));
@@ -795,6 +823,36 @@ static void testShadow() {
             if (b) CHECK(b->nes().ram[0x71] >= 70 && b->nes().ram[0x71] <= 90);
             ps.update(*q);
             CHECK(!ps.handOffPending());
+            CHECK(ps.handOffsDone >= 2 && ps.handOffsNo == 0);
+            { bool cap = false, arm = false, hand = false; for (const std::string& e : ps.events) { cap = cap || e.find("captured room") != std::string::npos; arm = arm || e.find("armHandOff") != std::string::npos; hand = hand || e.find("hand-off room") != std::string::npos; } CHECK(cap && arm && hand); }   // (the event log of shadow_debug.txt)                                                     // (shadow_debug.txt counts them)
+            CHECK(q->ram[0x71] != 1 && q->ram[0x71] != 0);                                                          // 35's monsters are the shadow's, not the fresh ones
+            CHECK(a && a->frames() >= fa);
+            (void)xa;
+        }
+    }
+    {   // enter a screen and leave it again within a moment (main.cpp since m118: mode 6 and 7 seen by update, the scroll AND mode 4 skipped, so the game is in play at once: armHandOff, the glide = animate, the first play update hands over): both screens keep their monsters
+        auto find = [&](ShadowSet& st, int room) -> ShadowGame* { for (ShadowGame* g : st.active) if (g->room() == room) return g; return nullptr; };
+        for (int quick : {1, 2, 3, 4, 5, 6, 10, 14}) {
+            auto q = realGame(0x35); ShadowSet ps; ps.enabled = true; ps.forceSpinSteps = ShadowSet::kSpinStepsPerFrame;
+            for (int i = 0; i < 330; i++) ps.update(*q);
+            auto cross = [&](int to, int glide) {                                                                  // what one screen change looks like to the shadow set
+                q->ram[0x12] = 6; ps.update(*q);
+                q->ram[0x12] = 7; ps.update(*q);                                                                   // (the next frame: the game is in mode 7; main.cpp skips the rest of the scroll)
+                q->ram[0xEB] = (uint8_t)to; q->ram[0x12] = 5; q->ram[0x13] = 0; for (int sl = 1; sl <= 12; sl++) q->ram[0x34F + sl] = 0; q->ram[0x71] = 1; q->ram[0x350] = 0x10;   // (play at once, the game's own fresh monster)
+                ps.armHandOff(*q);
+                for (int i = 0; i < glide; i++) ps.animate();
+            };
+            q->ram[0x350] = 0x10; q->ram[0x71] = 33;
+            cross(0x36, 12); ps.update(*q);                                                                         // (hand-off of 36 happens in this first play update)
+            for (int i = 1; i < quick; i++) ps.update(*q);
+            ShadowGame* a = find(ps, 0x35); CHECK(a != nullptr && a->ready());
+            const int fa = a ? a->frames() : 0; const uint8_t xa = a ? a->nes().ram[0x71] : 0;
+            q->ram[0x71] = 70;                                                                                      // 36's monster at the moment Link leaves
+            cross(0x35, 12);
+            ShadowGame* b = find(ps, 0x36); CHECK(b != nullptr && b->ready());                                      // 36 became a shadow, its monster where Link left it
+            if (b) CHECK(b->nes().ram[0x71] >= 70 && b->nes().ram[0x71] <= 90);
+            ps.update(*q);
+            CHECK(!ps.handOffPending());
             CHECK(q->ram[0x71] != 1 && q->ram[0x71] != 0);                                                          // 35's monsters are the shadow's, not the fresh ones
             CHECK(a && a->frames() >= fa);
             (void)xa;
@@ -1025,6 +1083,7 @@ int main() {
     testMmc1();
     testPpu();
     testLagFree();
+    testIdleSkip();
     testClone();
     testShadow();
     std::printf("%d checks, %d failures\n", checks, failures);

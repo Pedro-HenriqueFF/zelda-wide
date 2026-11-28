@@ -225,6 +225,7 @@ public:
     // Link's walk cycle during the glide: the game's own two poses (ObjAnimFrame 0/1, probed on a clone of the game by
     // `probeLinkPoses`) shown in turn, the frame flipping every 6 glide frames like the game's ObjAnimCounter.
     struct LinkPose { uint8_t tile[2] = {0, 0}, attr[2] = {0, 0}; int dx = 8, dy = 0; };   // dx/dy: the right sprite relative to the left
+    bool     hideGameMonstersOnce = false;                    // the first picture after a glide comes from a game frame before the shadows' monsters take over: its own fresh ones stay hidden
     bool     glideAnimate = false;
     LinkPose glidePose[2];
     int      glideAnimC = 6, glideAnimF = 0;                  // frames until the next flip, the pose shown

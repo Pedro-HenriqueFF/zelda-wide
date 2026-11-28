@@ -36,6 +36,10 @@ public:
     bool     lite = false;              // shadow game: no picture is drawn, only the sprite-0 hit the game waits for (see liteLine)
     bool     unlimitedSprites = false;  // draw every sprite of a line, not just the first 8 (no flicker); off = the real PPU
     bool     nearVblank() const { return scanline == 240 && cycle >= 300; }   // the end of the visible area: the next ticks lead into vblank
+    int      dotsToVblank() const {                // dots until the vblank flag/NMI (scanline 241, dot 1) of the frame in progress; 0 when it has come
+        if (scanline > 241 || (scanline == 241 && cycle >= 1)) return 0;
+        return (241 - scanline) * 341 + (1 - cycle);
+    }
     bool     nmiOut = false;            // set when the PPU wants the CPU to take an NMI
 
     // Exposed so the custom renderer can use them later.

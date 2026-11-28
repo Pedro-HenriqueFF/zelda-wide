@@ -114,6 +114,7 @@ void Widescreen::renderGlide(Nes& nes, double windowAspect, Canvas& out) {
         glideActive = false;
         if (glideAnimate) { nes.ram[kObjAnimFrame] = (uint8_t)glideAnimF; nes.ram[kObjAnimCounter] = (uint8_t)glideAnimC; }   // the game goes on with the same step
         glideAnimate = false;
+        hideGameMonstersOnce = true;
         lagReset = true;                                              // the framebuffer matches the state we stopped at
         smoothValid = false;
         heldCamX = glideBx; heldCamY = glideBy;

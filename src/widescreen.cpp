@@ -284,6 +284,7 @@ void Widescreen::renderCore(Nes& nes, double windowAspect, Canvas& out) {
     if (kind == Kind::Overworld && view.level == 0) lastOverRoom = view.room;
     // The overworld picture is on screen (play, the walk into stairs / a cave / a dungeon, the way back out of a cave): the neighbouring screens' shadows are drawn around it.
     const ShadowPlan plan = planShadows(nes, view, layout, kind);
+    const bool hideGameNow = hideGameMonstersOnce && plan.bridge; hideGameMonstersOnce = false;   // (once: the next picture is made after the shadows have taken over)
     const bool shadowScene = plan.scene, takeover = plan.takeover, bridgeNow = plan.bridge; const int shadowCur = plan.cur, shadowFade = plan.fade;
     if (lighting && (layout != Layout::Plain || mazeShown) && (kind == Kind::Overworld || kind == Kind::OverworldOdd))   // what glows (moving things only while the game plays; statues always)
         gatherLights(nes, view, (view.room & 15) * ROOM_W, (view.room >> 4) * ROOM_H, slot, true, view.mode == kModePlay);
@@ -424,7 +425,7 @@ void Widescreen::renderCore(Nes& nes, double windowAspect, Canvas& out) {
         // The game's own picture of the current screen (with Link, enemies, effects) goes on top, untouched.
         perf::Scope perfRoom(perf::kRoom);                       // (the game's own picture: sprites, effects, the water of Link and the monsters)
         planSpriteFixes(nes, view, hideLinkSprites);
-        if (takeover) for (int i = 0; i < kOamEntries; i++) if (i != kLinkOam0 && i != kLinkOam1 && !hudSpriteEntry(nes.ppu.oam, i)) hideSprite[i] = true;   // (the shadow's monsters are drawn: not these twice)
+        if (takeover || hideGameNow) for (int i = 0; i < kOamEntries; i++) if (i != kLinkOam0 && i != kLinkOam1 && !hudSpriteEntry(nes.ppu.oam, i)) hideSprite[i] = true;   // (the shadow's monsters are drawn: not these twice)
         blitRoomId = view.room;
         blitSecrets = kind == Kind::Overworld && view.level == 0 ? roomSecrets(nes, view.room) : nullptr;
         blitRoom(nes, out, roomX, roomY, topBand, flash, ox, oy);

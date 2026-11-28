@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
     Uint64 fpsMark = next;
     int fpsFrames = 0;
     Uint64 lastSave = next, lastBeyond = next;
-    bool running = true, warned = false;
+    bool running = true, warned = false, glideRenderTiming = false; int lastHandOffsNo = 0;
 
     while (running) {
         SDL_Event e;
@@ -267,6 +267,7 @@ int main(int argc, char** argv) {
             nes.runFrame();
             wide.afterFrame(nes);
             { perf::Scope ps(perf::kShadowStep); shadows.update(nes); }                                 // the shadow games of the neighbouring screens (N)
+            if (shadows.handOffsNo != lastHandOffsNo) { lastHandOffsNo = shadows.handOffsNo; std::printf("[shadows] hand-off NOT done: %s\n", shadows.lastHandOffNo.c_str()); }   // (the screen's monsters start afresh: Page Up writes shadow_debug.txt with the events before it)
 
             // Scrolling to the next overworld screen (mode 7) is skipped: fast-forward the game's own scroll
             // animation without showing it, then let Link walk the few pixels the game moved him (startGlide).
@@ -283,16 +284,25 @@ int main(int argc, char** argv) {
                         wide.resetLag();
                     }
                 }
-                const bool skipped = runLite(nes, kScrollMaxFrames, [&] { return nes.ram[zelda::kCurLevel] == 0 && nes.ram[zelda::kGameMode] == zelda::kModeScroll && !wide.keepScroll(nes); });   // (the scroll nobody sees: about 60 frames of game logic without the picture; the last frame below is drawn)
+                const auto pSkip0 = perf::now();
+                const bool skipped = runLite(nes, kScrollMaxFrames, [&] { return nes.ram[zelda::kCurLevel] == 0 && (nes.ram[zelda::kGameMode] == zelda::kModeScroll || nes.ram[zelda::kGameMode] == zelda::kModeLeave) && !wide.keepScroll(nes); });   // (the scroll nobody sees: about 60 frames of game logic without the picture; the last frame below is drawn)
                 if (skipped) {
+                    const auto pSkip1 = perf::now();
                     // The game's own frames after the scroll (mode 4: the rows are copied, Link stands still) are skipped too, up to the
                     // moment he is given back to the player: the glide then ends where the game goes on, with no pause in his walk.
                     runLite(nes, kEnterMaxFrames, [&] { return nes.ram[zelda::kCurLevel] == 0 && nes.ram[zelda::kGameMode] == zelda::kModeEnter; });
+                    const auto pSkip2 = perf::now();
                     shadows.carryTiles(nes);   // the statues of armos that woke here are gone before the first picture of the screen (N)
                     nes.runFrame();            // let the game finish its first frame on the new screen
                     wide.resetLag();
                     shadows.armHandOff(nes);  // the monsters of the shadow of this screen take over once the game has made its own (N5)
+                    const auto pSkip3 = perf::now();
                     wide.startGlide(nes);
+                    if (perf::enabled) {                                                                  // what a screen change costs in this one frame (--perf)
+                        const auto ms = [](perf::Clock::time_point a, perf::Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+                        std::printf("[perf] screen change: scroll skip %.1f ms, mode-4 skip %.1f, tiles+frame %.1f, startGlide %.1f (probe included)\n", ms(pSkip0, pSkip1), ms(pSkip1, pSkip2), ms(pSkip2, pSkip3), ms(pSkip3, perf::now()));
+                        glideRenderTiming = true;
+                    }
                 }
             }
         }
@@ -309,6 +319,7 @@ int main(int argc, char** argv) {
         const auto pRender = perf::now();
         wide.render(nes, oh > 0 ? (double)ow / oh : 4.0 / 3.0, canvas);
         perf::add(perf::kRender, pRender);
+        if (glideRenderTiming) { glideRenderTiming = false; std::printf("[perf] first picture of the screen change: render %.1f ms\n", std::chrono::duration<double, std::milli>(perf::Clock::now() - pRender).count()); }
         const auto pUpload = perf::now();
         if (canvas.w != texW || canvas.h != texH || !tex) {
             texW = canvas.w; texH = canvas.h;

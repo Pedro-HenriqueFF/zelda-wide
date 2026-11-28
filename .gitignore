@@ -14,6 +14,7 @@ out/
 third_party/
 
 # Game files and what the program writes next to the ROM (never commit a ROM)
+/game
 *.nes
 *.sav
 *.fog

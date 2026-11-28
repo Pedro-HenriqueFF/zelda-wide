@@ -358,6 +358,8 @@ void section11(Ctx& t) {
             CHECK(shown == wantShown); CHECK(shownRight == wantShown);   // both halves of Link change together
             CHECK_EQ((int)nes->ram[zelda::kObjAnimFrame], 0); CHECK_EQ((int)nes->ram[zelda::kObjAnimCounter], 4);   // the game goes on with the same step
             CHECK(!w.glideAnimate);
+            CHECK(w.hideGameMonstersOnce);                            // (the first picture after the glide: the game's own fresh monsters stay hidden until the shadows take over)
+            syncFb(*nes); w.render(*nes, aspect, c); CHECK(!w.hideGameMonstersOnce);
         }
         {   // probeLinkPoses on a tiny game. Its NMI draws Link's two sprites (left tile $10 + ObjAnimFrame, right $20 + frame, attributes 1/2)
             // ONLY in mode 5, like the real game after a scroll: mode 4 is an init that leaves the sprites alone and ends 10 frames later.
