@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 121**. Playable start to finish except for sound (not implemented).
+Current version: **milestone 122**. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -71,7 +71,11 @@ Game controllers work too (south button = B, east button = A).
 | `Insert` | the NES's own sprite limits and slowdown on/off |
 | `` ` `` | fast-forward while held |
 
-More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`) are in [FEATURES.md](FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`, `--record`) are in [FEATURES.md](FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+## Input movies
+
+`zelda_wide --record movie.zwm zelda.nes` records what you press (and the hotkeys) frame by frame, together with the save file the run started from: a few KB per minute, no ROM inside. `zelda-wide-replay zelda.nes movie.zwm --out movie.hashes` plays it back without a window and writes a hash of the game and of the picture for every frame; after a change, `--compare movie.hashes` says "IDENTICAL" or names the first frame that differs, and `--dump 100-160 dir` writes those pictures. `tools\win-record.ps1` records into `movies\`; `tools\win-replay.ps1` / `tools/replay.sh` replay a whole folder against its baselines. Step by step: [docs/MOVIES.md](docs/MOVIES.md).
 
 ## Tests
 
@@ -88,7 +92,7 @@ On Windows `tools\win-test.ps1` runs them and names the crashing section if ther
 ## Project layout
 
 ```
-src/        emulator core (cpu, ppu, cart, nes) and the widescreen compositor (widescreen*.cpp), SDL front-end in main.cpp
+src/        emulator core (cpu, ppu, cart, nes), the widescreen compositor (widescreen*.cpp), input movies and the headless replay (session, movie, replay), SDL front-end in main.cpp
 tests/      headless tests (core, overworld decoder, compositor on a synthetic ROM)
 tools/      check.sh (build + tests), Windows build helpers, small utilities
 docs/       BUILDING.md, ARCHITECTURE.md, DEBUGGING.md (debug keys and what to send in a bug report)

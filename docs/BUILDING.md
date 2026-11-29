@@ -32,7 +32,7 @@ On Windows 11 (WSLg) the window appears on your desktop. Audio/input latency is 
 
 ## Tests (no ROM or SDL needed)
 
-**Windows:** `powershell -ExecutionPolicy Bypass -File tools\win-test.ps1` runs `test_core`, `test_world` and `test_wide` from the CMake build and, if `test_wide`
+**Windows:** `powershell -ExecutionPolicy Bypass -File tools\win-test.ps1` runs `test_core`, `test_world`, `test_wide` and `test_movie` from the CMake build and, if `test_wide`
 crashes, says which section does it. (`tools/check.sh` is a bash script: Linux/WSL only.) With CMake alone: `ctest --test-dir build -C Release --output-on-failure`.
 The test executables are linked with a 32 MB stack (Windows' default 1 MB is too small for the compositor tests).
 

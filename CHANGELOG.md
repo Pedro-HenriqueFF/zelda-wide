@@ -2,6 +2,11 @@
 
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [FEATURES.md](FEATURES.md).
 
+## 121-122
+- Input movies: `--record movie.zwm` writes what you pressed; `zelda-wide-replay` plays it back without a window and gives per-frame hashes of the game and the picture, so a change can be checked against the real game, a bug shown as exact 60 fps frames, and speed compared (docs/MOVIES.md; `tools/win-record.ps1`, `tools/win-replay.ps1`).
+- Picture dumps of a replay show the window as seen (cave and inventory boxes, HUD, dim, save fade), at the recorded window height.
+- Changelog, debugging guide, repo hygiene.
+
 ## 117-120
 - Crossing a screen border keeps Link walking: his own two leg poses, his real speed, no standing-still frames; the small hitch at the change is gone.
 - Neighbour screens (shadow games, `N`) are on by default; monsters that were already moving are no longer replaced by new spawn clouds after going back and forth between two screens.

@@ -158,15 +158,18 @@ void Widescreen::afterFrame(Nes& nes) {
 bool Widescreen::loadFog(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f) return false;
-    char magic[4];
-    f.read(magic, 4);
-    if (!f || std::memcmp(magic, "ZWF1", 4) != 0) return false;
+    const std::vector<uint8_t> data((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return loadFogData(data);
+}
+
+bool Widescreen::loadFogData(const std::vector<uint8_t>& data) {          // the file's bytes ("ZWF1", then 3 x name 8 + bits 16)
+    if (data.size() < 4 + 3 * 24 || std::memcmp(data.data(), "ZWF1", 4) != 0) return false;
+    const uint8_t* q = data.data() + 4;
     for (int s = 0; s < 3; s++) {
-        f.read(reinterpret_cast<char*>(fogSavedName[s]), 8);
-        f.read(reinterpret_cast<char*>(fogSaved[s]), 16);
+        std::memcpy(fogSavedName[s], q, 8); q += 8;
+        std::memcpy(fogSaved[s], q, 16); q += 16;
         fogSavedValid[s] = true;
     }
-    if (!f) { std::memset(fogSaved, 0, sizeof fogSaved); std::memset(fogSavedValid, 0, sizeof fogSavedValid); return false; }
     revertFog();
     return true;
 }

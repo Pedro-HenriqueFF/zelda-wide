@@ -337,7 +337,7 @@ void ShadowSet::relayBoomerangs(Nes& real) {
 void ShadowSet::stepAll() {
     const int n = (int)active.size();
     int spinners = 0; for (const ShadowGame* g : active) spinners += g->state() == ShadowGame::State::SpinUp;
-    const int steps = forceSpinSteps > 0 ? forceSpinSteps : spinSteps(spinners, par::maxThreads());           // (the more cores, the faster the unseen walk to the screens goes)
+    const int steps = spinStepsFor(spinners);           // (the more cores, the faster the unseen walk to the screens goes)
     par::forRange(0, n, 1, [&](int a, int b) {
         for (int i = a; i < b; i++) {
             ShadowGame& g = *active[i];

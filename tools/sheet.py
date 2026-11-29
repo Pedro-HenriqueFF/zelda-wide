@@ -1,12 +1,15 @@
 # Contact sheet from video frames: python3 tools/sheet.py DIR FIRST LAST STEP OUT.png [COLS]
-# Frames are expected as /tmp/DIR/f_%04d.png, e.g. from:
+# Frames are expected as /tmp/DIR/f_%04d.png (or .bmp: the dumps of zelda-wide-replay), e.g. from:
 #   mkdir -p /tmp/v && ffmpeg -v error -i VIDEO.mp4 -vsync 0 -vf "scale=640:-1" /tmp/v/f_%04d.png
 import sys
 from PIL import Image, ImageDraw
 def sheet(d, frames, out, cols=6, tw=320):
     ims = []
     for n in frames:
-        im = Image.open(f'/tmp/{d}/f_{n:04d}.png').convert('RGB')
+        import os
+        path = f'/tmp/{d}/f_{n:04d}.png'
+        if not os.path.exists(path): path = f'/tmp/{d}/f_{n:04d}.bmp'          # (zelda-wide-replay --dump writes .bmp)
+        im = Image.open(path).convert('RGB')
         im = im.resize((tw, int(im.height * tw / im.width)))
         dr = ImageDraw.Draw(im); dr.rectangle((0, 0, 34, 12), fill=(0, 0, 0)); dr.text((2, 0), str(n), fill=(255, 255, 0))
         ims.append(im)

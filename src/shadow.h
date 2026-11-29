@@ -10,6 +10,7 @@
 // The stand-in Link takes no input, his hearts are refilled every frame, and the random number generator is reseeded so that the shadows do not
 // move in lockstep with the real game.
 #include "nes.h"
+#include "parallel.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -123,6 +124,8 @@ public:
     static constexpr size_t kMaxEvents = 80;
     void note(const char* fmt, ...);   // (debugging: how the last hand-off to the real game went)
     int captures = 0, captureFailures = 0; const char* lastCaptureFailure = nullptr;   // (debugging: shadow_debug.txt)
+    int spinThreads = 0;                          // the thread count the spin-up speed is worked out for (0 = this machine's: movies pin the recording machine's)
+    int spinStepsFor(int spinners) const { return forceSpinSteps > 0 ? forceSpinSteps : spinSteps(spinners, spinThreads > 0 ? spinThreads : par::maxThreads()); }   // frames per real frame for spinning shadows
     int forceSpinSteps = 0;                       // (tests) a fixed number of frames per real frame for spinning shadows, whatever the thread count
     uint8_t wanted[128] = {};                     // the screens on the canvas (set by the compositor every picture): they get a shadow, whatever the zoom
     void setWanted(const uint8_t* mask) { std::memcpy(wanted, mask, sizeof wanted); }

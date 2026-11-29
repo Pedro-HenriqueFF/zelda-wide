@@ -30,13 +30,13 @@ build_obj() {   # $1 = source, $2 = object; returns 0 if ok
 }
 if [ -z "${skipchecks:-}" ]; then
 for src in "$root"/src/*.cpp; do
-  f="$(basename "$src" .cpp)"; [ "$f" = main ] && continue       # (every src/*.cpp except main.cpp is part of the library)
+  f="$(basename "$src" .cpp)"; [ "$f" = main ] || [ "$f" = replay_main ] && continue       # (every src/*.cpp except the two programs is part of the library)
   build_obj "$src" "$B/lib_$f.o" || status=1
 done
 for src in "$root"/tests/*.cpp; do build_obj "$src" "$B/t_$(basename "$src" .cpp).o" || status=1; done
 [ $status -ne 0 ] && exit 1
-for t in test_core test_world test_wide; do
-  objs=("$B/t_$t.o"); [ "$t" = test_wide ] && objs=("$B"/t_test_wide*.o)     # (test_wide is several files)
+for t in test_core test_world test_wide test_movie; do
+  objs=("$B/t_$t.o"); [ "$t" = test_wide ] && objs=("$B"/t_test_wide*.o); [ "$t" = test_movie ] && objs=("$B/t_test_movie.o" "$B/t_test_wide_common.o")     # (test_wide is several files)
   g++ $F "${objs[@]}" "$B"/lib_*.o -o "$B/$t" 2> "$B/$t.log" || { echo "BUILD FAILED (link): $t"; grep -E "error|undefined" "$B/$t.log" | head -10; status=1; continue; }
   out="$("$B/$t" 2>&1)"; rc=$?
   echo "$t: $(echo "$out" | tail -1)"

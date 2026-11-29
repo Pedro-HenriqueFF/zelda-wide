@@ -18,9 +18,11 @@
 - `src/mist.*` the maze mist and haze
 - `src/widescreen_hud.cpp` overlay HUD, minimap and thumbnails, cave/menu/game-over overlays
 - `src/widescreen_glide.cpp` the glide between overworld screens
+- `src/session.*` one real frame as the front-end plays it, without SDL (input filter for SAVE AND QUIT, the game step with the scroll / menu skips and the glide, shadow games, the hotkey `Command`s, render); `src/movie.*` the input-movie file format (checked on loading, no SDL); `src/replay.*` + `src/replay_main.cpp` (`zelda-wide-replay`) plays a movie headless and hashes game and picture per frame
 - `src/main.cpp` SDL window (also draws the overlay pictures at window resolution), input, frame pacing, save files
+- `tests/test_movie.cpp` movie format, replay determinism and sensitivity on a tiny game, hash files, dumps (own fixture)
 - `tests/test_wide.cpp` runs the sections in `tests/test_wide_{world,caves,hud,sprites,effects,light,water,maze,door}.cpp` in order on a shared context
   (`tests/test_wide_common.*`); later sections rely on state left by earlier ones
 - `tools/check.sh` build + all tests + `main.cpp` syntax check (+ `--zip N`); `tools/sdl_stub/` fake SDL.h for that check;
   `tools/review.sh` strict warnings + dead-code candidates for the periodic code review; `tools/sheet.py` video contact sheets;
-  `tools/win-build.ps1`, `tools/win-update.ps1`, `tools/win-sdl.ps1` the Windows build, update and prebuilt-SDL2 helpers
+  `tools/win-record.ps1` records a movie, `tools/win-replay.ps1` / `tools/replay.sh` replay a folder of movies against their baselines; `tools/win-build.ps1`, `tools/win-update.ps1`, `tools/win-sdl.ps1` the Windows build, update and prebuilt-SDL2 helpers

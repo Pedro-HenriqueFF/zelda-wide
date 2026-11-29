@@ -20,7 +20,7 @@ void syncFb(Nes& nes) {
     for (const ExtraPixel& e : g_extra) nes.ppu.fbColor[e.y * Ppu::W + e.x] = e.color;
 }
 
-static std::vector<uint8_t> makeFakeZeldaRom() {
+std::vector<uint8_t> makeFakeZeldaRom() {
     std::vector<uint8_t> img(16 + 8 * 16384, 0);
     const uint8_t hdr[16] = {'N','E','S',0x1A, 8, 0, 0x12, 0};
     std::memcpy(img.data(), hdr, 16);

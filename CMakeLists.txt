@@ -23,7 +23,7 @@ endif()
 # ---- Emulator core (no SDL dependency, so it can be unit-tested headless) ----
 add_library(nescore STATIC
   src/cpu.cpp src/cart.cpp src/ppu.cpp src/nes.cpp src/world.cpp
-  src/widescreen.cpp src/widescreen_state.cpp src/widescreen_hud.cpp src/widescreen_world.cpp src/widescreen_sprites.cpp src/widescreen_glide.cpp src/widescreen_save.cpp src/widescreen_stairs.cpp src/clouds.cpp src/lighting.cpp src/widescreen_light.cpp src/widescreen_water.cpp src/widescreen_water_apply.cpp src/widescreen_beyond.cpp src/beyond.cpp src/beyond_default.cpp src/widescreen_dungeon.cpp src/widescreen_door.cpp src/mist.cpp src/shadow.cpp src/widescreen_shadow.cpp)
+  src/widescreen.cpp src/widescreen_state.cpp src/widescreen_hud.cpp src/widescreen_world.cpp src/widescreen_sprites.cpp src/widescreen_glide.cpp src/widescreen_save.cpp src/widescreen_stairs.cpp src/clouds.cpp src/lighting.cpp src/widescreen_light.cpp src/widescreen_water.cpp src/widescreen_water_apply.cpp src/widescreen_beyond.cpp src/beyond.cpp src/beyond_default.cpp src/widescreen_dungeon.cpp src/widescreen_door.cpp src/mist.cpp src/shadow.cpp src/widescreen_shadow.cpp src/session.cpp src/movie.cpp src/replay.cpp)
 target_include_directories(nescore PUBLIC src)
 # Faster builds: the std headers are parsed once per target (precompiled), and MSVC compiles several files at the same time.
 target_precompile_headers(nescore PRIVATE <algorithm> <cmath> <cstdint> <cstring> <functional> <memory> <string> <vector>)
@@ -64,6 +64,11 @@ if(WIN32 AND TARGET SDL2::SDL2)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:zelda_wide>)
 endif()
 
+# Headless replay of input movies (zelda-wide-replay rom.nes movie.zwm --compare baseline.hashes): no SDL needed.
+add_executable(zelda_wide_replay src/replay_main.cpp)
+target_link_libraries(zelda_wide_replay PRIVATE nescore)
+set_target_properties(zelda_wide_replay PROPERTIES OUTPUT_NAME zelda-wide-replay)
+
 # ---- Tests ----
 option(BUILD_TESTS "Build the headless core tests" ON)
 if(BUILD_TESTS)
@@ -78,8 +83,11 @@ if(BUILD_TESTS)
     tests/test_wide_caves.cpp tests/test_wide_hud.cpp tests/test_wide_sprites.cpp tests/test_wide_effects.cpp tests/test_wide_light.cpp tests/test_wide_water.cpp tests/test_wide_beyond.cpp tests/test_wide_maze.cpp tests/test_wide_door.cpp tests/test_wide_stairs.cpp tests/test_wide_perf.cpp tests/test_wide_shadow.cpp)
   target_link_libraries(test_wide PRIVATE nescore)
   add_test(NAME wide COMMAND test_wide)
+  add_executable(test_movie tests/test_movie.cpp tests/test_wide_common.cpp)
+  target_link_libraries(test_movie PRIVATE nescore)
+  add_test(NAME movie COMMAND test_movie)
   # The compositor objects are big and the tests are deep: Windows' default 1 MB stack is not enough (a crash, no message).
-  foreach(t test_core test_world test_wide)
+  foreach(t test_core test_world test_wide test_movie)
     if(MSVC)
       target_link_options(${t} PRIVATE /STACK:33554432)
     elseif(WIN32)

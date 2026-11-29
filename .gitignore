@@ -46,3 +46,8 @@ dist/
 # Python caches
 __pycache__/
 *.pyc
+
+# Input movies and their baselines (they hold your save file)
+movies/
+*.zwm
+*.hashes

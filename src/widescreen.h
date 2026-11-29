@@ -241,6 +241,7 @@ public:
 
     // Fog-of-war persistence (three save slots, matched by player name).
     bool loadFog(const std::string& path);
+    bool loadFogData(const std::vector<uint8_t>& data);                          // the same from the file's bytes (movies)
     void saveFogIfDirty(const std::string& path);   // writes the committed fog only (see commitFog)
     // The fog is only written to the file when the game itself saves (mode $0D, detected by render()); discoveries made
     // since stay in memory for the session and are dropped when a file is loaded from the file-select screen.

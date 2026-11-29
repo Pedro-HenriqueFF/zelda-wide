@@ -4,6 +4,8 @@
 #include "nes.h"
 #include "widescreen.h"
 #include "shadow.h"
+#include "session.h"
+#include "movie.h"
 #include "zelda_ram.h"
 #include <SDL.h>
 #include <cstdio>
@@ -14,9 +16,6 @@
 #include <string>
 #include <vector>
 
-static const int kFadeFrames = 60;
-static int saveFade = 0, fadeIn = 0, holdBlack = 0;      // frames of the fade to black before / from black after SAVE AND QUIT
-static uint8_t prevInput = 0;
 
 static std::string savePathFor(const std::string& rom) {
     size_t dot = rom.find_last_of('.');
@@ -82,20 +81,8 @@ static uint8_t readInput(SDL_GameController* pad) {
     return b;
 }
 
-// Runs the game with the picture switched off while `more()` holds (at most `maxFrames` frames): the frames nobody sees play the same game, much faster.
-// Returns true when at least one frame was skipped.
-template <class More> static bool runLite(Nes& nes, int maxFrames, More more) {
-    int frames = 0;
-    bool skipped = false;
-    nes.ppu.lite = true;
-    while (more() && frames++ < maxFrames) { nes.runFrame(); skipped = true; }
-    nes.ppu.lite = false;
-    return skipped;
-}
-constexpr int kMenuSlideMaxFrames = 400, kScrollMaxFrames = 600, kEnterMaxFrames = 60;   // (the inventory's slide takes ~78 frames, an overworld scroll ~60: these only stop a game that never gets there)
-
 int main(int argc, char** argv) {
-    std::string romPath;
+    std::string romPath, recordPath;
     bool optNoWide = false, optNoFog = false, optVerify = false, optTrace = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -104,10 +91,11 @@ int main(int argc, char** argv) {
         else if (a == "--verify") optVerify = true;
         else if (a == "--trace") optTrace = true;
         else if (a == "--perf") perf::enabled = true;
+        else if (a == "--record" && i + 1 < argc) recordPath = argv[++i];
         else romPath = a;
     }
     if (romPath.empty()) {
-        std::fprintf(stderr, "Usage: %s [--no-wide] [--no-fog] [--verify] [--trace] [--perf] <path-to-zelda.nes>\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s [--no-wide] [--no-fog] [--verify] [--trace] [--perf] [--record movie.zwm] <path-to-zelda.nes>\n", argv[0]);
         return 1;
     }
     const std::string savePath = savePathFor(romPath);
@@ -135,6 +123,20 @@ int main(int argc, char** argv) {
     if (optNoFog) wide.fog = false;
     wide.verify = optVerify;
     wide.trace = optTrace;
+    Session session(nes, wide, shadows);
+    Movie movie;                                       // --record: the input of this run, written at the end and every few seconds
+    bool recording = !recordPath.empty();
+    if (recording) {
+        auto readFile = [](const std::string& path) { std::ifstream f(path, std::ios::binary); return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); };
+        movie.romHash = Movie::romHashOf(nes.cart.prgData());
+        movie.spinThreads = (uint16_t)std::clamp(par::maxThreads(), 1, 64);
+        movie.flags = (uint8_t)((optNoWide ? Movie::kNoWide : 0) | (optNoFog ? Movie::kNoFog : 0));
+        if (nes.cart.hasBattery()) movie.save = nes.cart.saveRam();
+        movie.fog = readFile(fogPath);
+        movie.beyond = readFile(savePath.substr(0, savePath.size() - 4) + ".beyond.txt");
+        if (movie.saveFile(recordPath)) std::printf("Recording the input to %s (written every 10 s and when the window closes)\n", recordPath.c_str());
+        else { std::fprintf(stderr, "Cannot write %s: not recording\n", recordPath.c_str()); recording = false; }
+    }
     wide.loadFog(fogPath);
     const std::string beyondPath = savePath.substr(0, savePath.size() - 4) + ".beyond.txt";     // optional file replacing the built-in rooms below the map
     auto pollBeyond = [&]() { std::string err; if (wide.loadBeyondFile(beyondPath, err)) std::printf(err.empty() ? "%s loaded (replaces the built-in layout of the rooms below the map)\n" : "%s: %s\n", beyondPath.c_str(), err.empty() ? "" : err.c_str()); };
@@ -192,45 +194,41 @@ int main(int argc, char** argv) {
     Uint64 next = SDL_GetPerformanceCounter();
     Uint64 fpsMark = next;
     int fpsFrames = 0;
-    Uint64 lastSave = next, lastBeyond = next;
-    bool running = true, warned = false, glideRenderTiming = false; int lastHandOffsNo = 0;
+    Uint64 lastSave = next, lastBeyond = next, lastMovie = next;
+    bool running = true;
 
     while (running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) running = false;
             else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                Session::Command cmd = Session::kCmdNone;      // (the keys that change the game or the picture are commands: a movie records them)
                 switch (e.key.keysym.scancode) {
                     case SDL_SCANCODE_ESCAPE: running = false; break;
-                    case SDL_SCANCODE_F5:     nes.reset(); wide.resetLag(); break;
-                    case SDL_SCANCODE_F2:     wide.fog = !wide.fog; std::printf("Fog of war: %s\n", wide.fog ? "on" : "off (map revealed)"); break;
-                    case SDL_SCANCODE_F6:     wide.interiorsBig = !wide.interiorsBig; std::printf("Caves and dungeons: %s\n", wide.interiorsBig ? "big picture" : "same view as the overworld"); break;
-                    case SDL_SCANCODE_F7:     wide.hudOverlay = !wide.hudOverlay; std::printf("HUD: %s\n", wide.hudOverlay ? "overlay in the corners" : "original bar on top"); break;
-                    case SDL_SCANCODE_F8: {
-                        wide.minimapStyle = (wide.minimapStyle + 1) % 3;
-                        static const char* names[] = {"original (grey)", "discovered screens in blue", "scaled-down map"};
-                        std::printf("Minimap: %s\n", names[wide.minimapStyle]);
-                        break;
-                    }
-                    case SDL_SCANCODE_F10:    if (nes.ram[zelda::kGameMode] == zelda::kModePlay && saveFade == 0) { saveFade = 1; std::printf("Saving the game...\n"); } break;
-                    case SDL_SCANCODE_F1:     wide.lighting = !wide.lighting; std::printf("Day/night and lights: %s\n", wide.lighting ? "on" : "off"); break;
-                    case SDL_SCANCODE_T:      wide.dayClock.skip(0.10); std::printf("Time of day: %02d:%02d\n", (int)wide.dayClock.hour(), (int)(std::fmod(wide.dayClock.hour(), 1.0) * 60)); break;
-                    case SDL_SCANCODE_L:      wide.dayClock.bolt = 0; std::printf("Lightning (visible when it is dark)\n"); break;
-                    case SDL_SCANCODE_N:      shadows.enabled = !shadows.enabled; if (!shadows.enabled) shadows.clear(); std::printf("Neighbour screens running (shadow games): %s\n", shadows.enabled ? "on" : "off"); break;
+                    case SDL_SCANCODE_F5: cmd = Session::kCmdReset; break;
+                    case SDL_SCANCODE_F2: cmd = Session::kCmdFog; break;
+                    case SDL_SCANCODE_F6: cmd = Session::kCmdInteriorsBig; break;
+                    case SDL_SCANCODE_F7: cmd = Session::kCmdHudOverlay; break;
+                    case SDL_SCANCODE_F8: cmd = Session::kCmdMinimap; break;
+                    case SDL_SCANCODE_F10: cmd = Session::kCmdSave; break;
+                    case SDL_SCANCODE_F1: cmd = Session::kCmdLighting; break;
+                    case SDL_SCANCODE_T: cmd = Session::kCmdSkipTime; break;
+                    case SDL_SCANCODE_L: cmd = Session::kCmdLightning; break;
+                    case SDL_SCANCODE_N: cmd = Session::kCmdShadows; break;
+                    case SDL_SCANCODE_B: cmd = Session::kCmdFadeMode; break;
+                    case SDL_SCANCODE_END: cmd = Session::kCmdWaterReflections; break;
+                    case SDL_SCANCODE_PAGEDOWN: cmd = Session::kCmdWaterWaves; break;
+                    case SDL_SCANCODE_INSERT: cmd = Session::kCmdNesLimits; break;
+                    case SDL_SCANCODE_F12: cmd = Session::kCmdClouds; break;
+                    case SDL_SCANCODE_F9: cmd = Session::kCmdCaveBox; break;
+                    case SDL_SCANCODE_F4: cmd = Session::kCmdZoomCycle; break;
+                    case SDL_SCANCODE_F3: cmd = Session::kCmdWidescreen; break;
+                    case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS:  cmd = Session::kCmdZoomIn; break;
+                    case SDL_SCANCODE_MINUS:  case SDL_SCANCODE_KP_MINUS: cmd = Session::kCmdZoomOut; break;
                     case SDL_SCANCODE_PAGEUP: if (shadows.dump("shadow_debug.txt")) std::printf("shadow_debug.txt written: %s\n", shadows.summary().c_str()); break;
                     case SDL_SCANCODE_HOME:   wide.dumpWaterDebug("water_debug.txt"); std::printf("water_debug.txt written\n"); break;
-                    case SDL_SCANCODE_B:      wide.fadeMode = (wide.fadeMode + 1) % beyond::kFadeModes; std::printf("Edge of the world fades: %s\n", beyond::fadeName(wide.fadeMode)); break;
                     case SDL_SCANCODE_DELETE: { std::ofstream bl("beyond_builtin.txt"); bl << beyond::builtinText(); }
                               std::printf(wide.dumpEdges("edge_dump.txt") && wide.dumpSquares("squares.txt", "squares_sheet.bmp") ? "edge_dump.txt, squares.txt, squares_sheet.bmp and beyond_builtin.txt written\n" : "dumps: not available now\n"); break;
-                    case SDL_SCANCODE_END:    wide.waterReflections = !wide.waterReflections; std::printf("Water reflections: %s\n", wide.waterReflections ? "on" : "off"); break;
-                    case SDL_SCANCODE_PAGEDOWN: wide.waterWaves = !wide.waterWaves; std::printf("Water waves: %s\n", wide.waterWaves ? "on" : "off"); break;
-                    case SDL_SCANCODE_INSERT: wide.nesLimits = !wide.nesLimits; std::printf("NES limits (sprite flicker and slowdown): %s\n", wide.nesLimits ? "on" : "off"); break;
-                    case SDL_SCANCODE_F12:    wide.cloudShadow = !wide.cloudShadow; std::printf("Cloud shadows: %s\n", wide.cloudShadow ? "on" : "off"); break;
-                    case SDL_SCANCODE_F9:     wide.caveBox = !wide.caveBox; std::printf("Caves: %s\n", wide.caveBox ? "in a box over the overworld" : "replace the picture"); break;
-                    case SDL_SCANCODE_F4:     wide.cycleZoom(); std::printf("View height: %d px\n", wide.viewHeight); break;
-                    case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS:  wide.adjustZoom(-16); break;   // smaller view = bigger picture
-                    case SDL_SCANCODE_MINUS:  case SDL_SCANCODE_KP_MINUS: wide.adjustZoom(+16); break;
-                    case SDL_SCANCODE_F3:     if (wide.available()) { wide.enabled = !wide.enabled; std::printf("Widescreen: %s\n", wide.enabled ? "on" : "off"); } break;
                     case SDL_SCANCODE_F11: {
                         bool full = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
                         SDL_SetWindowFullscreen(win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -238,6 +236,7 @@ int main(int argc, char** argv) {
                     }
                     default: break;
                 }
+                if (cmd != Session::kCmdNone) { if (recording) movie.recordCommand(cmd); session.command(cmd); }
             } else if (e.type == SDL_CONTROLLERDEVICEADDED && !pad) {
                 pad = SDL_GameControllerOpen(e.cdevice.which);
             }
@@ -246,80 +245,15 @@ int main(int argc, char** argv) {
         // While Link glides across a screen border the game stays paused (the compositor draws the glide).
         // SAVE AND QUIT: SELECT while the inventory is open fades the picture to black (the game stays paused), saves, and the
         // title/file select then fades in again. SELECT is not passed to the game in the menu.
-        uint8_t input = readInput(pad);
-        const uint8_t pressed = (uint8_t)(input & ~prevInput);
-        prevInput = input;
-        if (Widescreen::menuOpenForSave(nes)) {
-            // SELECT asks "SAVE AND QUIT?" (YES / NO); the game sees no buttons while the question is up.
-            if (saveFade == 0 && wide.saveConfirmInput(nes, pressed)) { saveFade = 1; std::printf("Saving the game...\n"); }
-            input &= (uint8_t)~BTN_SELECT;
-            if (wide.saveConfirm || saveFade > 0) input = 0;
-        } else wide.saveConfirm = false;
-        const auto pEmu = perf::now();
-        if (saveFade > 0 && saveFade < kFadeFrames) {
-            saveFade++;
-        } else if (wide.gliding()) {
-            { perf::Scope ps(perf::kShadowStep); shadows.animate(&nes); }                                   // the monsters of the neighbouring screens keep moving while the camera glides
-        } else if (!wide.mazeFading()) {
-            nes.pad1 = input;
-            if (saveFade >= kFadeFrames) { saveFade = 0; holdBlack = 1; wide.requestSave(nes); }
-            wide.prepareFrame(nes);
-            nes.runFrame();
-            wide.afterFrame(nes);
-            { perf::Scope ps(perf::kShadowStep); shadows.update(nes); }                                 // the shadow games of the neighbouring screens (N)
-            if (shadows.handOffsNo != lastHandOffsNo) { lastHandOffsNo = shadows.handOffsNo; std::printf("[shadows] hand-off NOT done: %s\n", shadows.lastHandOffNo.c_str()); }   // (the screen's monsters start afresh: Page Up writes shadow_debug.txt with the events before it)
-
-            // Scrolling to the next overworld screen (mode 7) is skipped: fast-forward the game's own scroll
-            // animation without showing it, then let Link walk the few pixels the game moved him (startGlide).
-            // Everything else (walking out of a cave, dungeon scrolls) plays normally.
-            if (wide.enabled && wide.available()) {
-                // The inventory screen (MenuState: 8 = open on the overworld, 7 in dungeons) normally slides down over
-                // 78 frames and back up again. Skip both slides: it simply appears, and disappears, whole.
-                const int mode0 = nes.ram[zelda::kGameMode];
-                if (mode0 == zelda::kModePlay || mode0 == zelda::kModeCellar || mode0 == zelda::kModeCave || mode0 == zelda::kModeShortcut) {
-                    const int openState = nes.ram[zelda::kCurLevel] == 0 ? 8 : 7;
-                    const bool skipped = runLite(nes, kMenuSlideMaxFrames, [&] { return nes.ram[zelda::kMenuState] != 0 && nes.ram[zelda::kMenuState] != openState; });
-                    if (skipped) {
-                        nes.runFrame();            // show the first frame of the final picture
-                        wide.resetLag();
-                    }
-                }
-                const auto pSkip0 = perf::now();
-                const bool skipped = runLite(nes, kScrollMaxFrames, [&] { return nes.ram[zelda::kCurLevel] == 0 && (nes.ram[zelda::kGameMode] == zelda::kModeScroll || nes.ram[zelda::kGameMode] == zelda::kModeLeave) && !wide.keepScroll(nes); });   // (the scroll nobody sees: about 60 frames of game logic without the picture; the last frame below is drawn)
-                if (skipped) {
-                    const auto pSkip1 = perf::now();
-                    // The game's own frames after the scroll (mode 4: the rows are copied, Link stands still) are skipped too, up to the
-                    // moment he is given back to the player: the glide then ends where the game goes on, with no pause in his walk.
-                    runLite(nes, kEnterMaxFrames, [&] { return nes.ram[zelda::kCurLevel] == 0 && nes.ram[zelda::kGameMode] == zelda::kModeEnter; });
-                    const auto pSkip2 = perf::now();
-                    shadows.carryTiles(nes);   // the statues of armos that woke here are gone before the first picture of the screen (N)
-                    nes.runFrame();            // let the game finish its first frame on the new screen
-                    wide.resetLag();
-                    shadows.armHandOff(nes);  // the monsters of the shadow of this screen take over once the game has made its own (N5)
-                    const auto pSkip3 = perf::now();
-                    wide.startGlide(nes);
-                    if (perf::enabled) {                                                                  // what a screen change costs in this one frame (--perf)
-                        const auto ms = [](perf::Clock::time_point a, perf::Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-                        std::printf("[perf] screen change: scroll skip %.1f ms, mode-4 skip %.1f, tiles+frame %.1f, startGlide %.1f (probe included)\n", ms(pSkip0, pSkip1), ms(pSkip1, pSkip2), ms(pSkip2, pSkip3), ms(pSkip3, perf::now()));
-                        glideRenderTiming = true;
-                    }
-                }
-            }
-        }
-
-        perf::add(perf::kEmu, pEmu);
-        if (nes.cpu.badOpcode >= 0 && !warned) {
-            std::fprintf(stderr, "Warning: CPU hit unofficial opcode $%02X at PC=$%04X\n", nes.cpu.badOpcode, nes.cpu.pc);
-            warned = true;
-        }
-
+        const uint8_t input = readInput(pad);
         // The compositor decides the canvas size (it depends on the view mode and the window's shape).
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(ren, &ow, &oh);
-        const auto pRender = perf::now();
-        wide.render(nes, oh > 0 ? (double)ow / oh : 4.0 / 3.0, canvas);
-        perf::add(perf::kRender, pRender);
-        if (glideRenderTiming) { glideRenderTiming = false; std::printf("[perf] first picture of the screen change: render %.1f ms\n", std::chrono::duration<double, std::milli>(perf::Clock::now() - pRender).count()); }
+        const int aspect = Session::aspectMilli(oh > 0 ? (double)ow / oh : 4.0 / 3.0);
+        if (recording) movie.recordFrame(input, aspect, oh);
+        session.stepFrame(input);
+
+        session.render(aspect, canvas);
         const auto pUpload = perf::now();
         if (canvas.w != texW || canvas.h != texH || !tex) {
             texW = canvas.w; texH = canvas.h;
@@ -392,17 +326,14 @@ int main(int argc, char** argv) {
             SDL_RenderSetLogicalSize(ren, texW, texH);
         }
         {   // fade to / from black around the save
-            // stay fully black while the game runs its save frames (mode $0D shows the frozen play area), then fade in
-            if (holdBlack > 0 && (++holdBlack > 8) && nes.ram[zelda::kGameMode] != zelda::kModeSave) { holdBlack = 0; fadeIn = kFadeFrames; }
-            const int f = saveFade > 0 ? saveFade : holdBlack > 0 ? kFadeFrames : fadeIn;
+            const int f = session.fadeLevel();
             if (f > 0) {
                 SDL_RenderSetLogicalSize(ren, 0, 0);
                 SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(ren, 0, 0, 0, (Uint8)(std::min(f, kFadeFrames) * 255 / kFadeFrames));
+                SDL_SetRenderDrawColor(ren, 0, 0, 0, (Uint8)(f * 255 / Session::kFadeFrames));
                 SDL_RenderFillRect(ren, nullptr);
                 SDL_RenderSetLogicalSize(ren, texW, texH);
             }
-            if (saveFade == 0 && holdBlack == 0 && fadeIn > 0) fadeIn--;
         }
         perf::add(perf::kUpload, pUpload);
         const auto pPresent = perf::now();
@@ -448,9 +379,14 @@ int main(int argc, char** argv) {
             fpsFrames = 0; fpsMark = now;
         }
         if (now - lastBeyond >= freq) { pollBeyond(); lastBeyond = now; }                         // (edit the file while the game runs: it is read again within a second)
+        if (recording && now - lastMovie >= 10 * freq) { if (!movie.saveFile(recordPath)) std::fprintf(stderr, "Could not write the movie %s\n", recordPath.c_str()); lastMovie = now; }
         if (now - lastSave >= 3 * freq) { writeSave(nes, savePath); wide.saveFogIfDirty(fogPath); lastSave = now; }
     }
 
+    if (recording) {
+        if (movie.saveFile(recordPath)) std::printf("Movie of %u frames written to %s\n", movie.frames(), recordPath.c_str());
+        else std::fprintf(stderr, "Could not write the movie %s\n", recordPath.c_str());
+    }
     writeSave(nes, savePath);
     wide.saveFogIfDirty(fogPath);
     if (pad) SDL_GameControllerClose(pad);

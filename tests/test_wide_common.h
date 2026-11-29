@@ -23,6 +23,7 @@ void syncFb(Nes& nes);
 
 extern int gScrollX, gScrollY;
 extern std::vector<uint32_t> gBg;   // when not empty: the background-only layer syncFb gives the PPU (a picture without its sprites); else it equals the framebuffer
+std::vector<uint8_t> makeFakeZeldaRom();                       // the synthetic ROM image (iNES) the sections run on
 struct Ctx {
     std::unique_ptr<Nes> nes = std::make_unique<Nes>();
     std::string err;
