@@ -16,6 +16,6 @@ labels: bug
 
 **Screenshot or short video**
 
-**Debug files** (optional): `water_debug.txt` (`Home`), `shadow_debug.txt` (`Page Up`), or the output of `--trace`.
+**Debug files** (optional, see docs/DEBUGGING.md): `water_debug.txt` (`Home`), `shadow_debug.txt` (`Page Up`), or the output of `--trace`.
 
 Please do not attach the ROM.

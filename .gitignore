@@ -42,3 +42,7 @@ squares_sheet.bmp
 
 # tools/check.sh --zip output
 dist/
+
+# Python caches
+__pycache__/
+*.pyc

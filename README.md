@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 120**. Playable start to finish except for sound (not implemented).
+Current version: **milestone 121**. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -71,7 +71,7 @@ Game controllers work too (south button = B, east button = A).
 | `Insert` | the NES's own sprite limits and slowdown on/off |
 | `` ` `` | fast-forward while held |
 
-More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`) are in [FEATURES.md](FEATURES.md).
+More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`) are in [FEATURES.md](FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Tests
 
@@ -91,7 +91,7 @@ On Windows `tools\win-test.ps1` runs them and names the crashing section if ther
 src/        emulator core (cpu, ppu, cart, nes) and the widescreen compositor (widescreen*.cpp), SDL front-end in main.cpp
 tests/      headless tests (core, overworld decoder, compositor on a synthetic ROM)
 tools/      check.sh (build + tests), Windows build helpers, small utilities
-docs/       BUILDING.md, ARCHITECTURE.md
+docs/       BUILDING.md, ARCHITECTURE.md, DEBUGGING.md (debug keys and what to send in a bug report)
 ```
 
 A file-by-file map is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
