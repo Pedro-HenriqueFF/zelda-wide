@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 122**. Playable start to finish except for sound (not implemented).
+Current version: **milestone 123**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -23,7 +23,7 @@ Current version: **milestone 122**. Playable start to finish except for sound (n
   smooth dungeon scrolling, no sprite flicker or slowdown in crowded rooms (the NES behaviour is one key away), saving with `F10`.
 - The per-pixel effects run on several threads; the author's Windows PC holds about 60 fps even at the highest zoom.
 
-Not implemented: audio, and widescreen caves/dungeons (they use the big centred picture). Every feature in detail: **[FEATURES.md](FEATURES.md)**.
+Not implemented: audio, and widescreen caves/dungeons (they use the big centred picture). Every feature in detail: **[docs/FEATURES.md](docs/FEATURES.md)**.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ cmake -B build && cmake --build build -j
 ./build/zelda_wide /path/to/zelda.nes
 ```
 
-On Windows run `powershell -ExecutionPolicy Bypass -File tools\win-build.ps1`, then `build\Release\zelda_wide.exe path\to\zelda.nes`.
+On Windows run `powershell -ExecutionPolicy Bypass -File tools\windows\win-build.ps1`, then `build\Release\zelda_wide.exe path\to\zelda.nes`.
 All the details (Visual Studio, MinGW, incremental updates, AVX2, prebuilt SDL2): **[docs/BUILDING.md](docs/BUILDING.md)**.
 
 The game saves next to the ROM as `<romname>.sav` (and `<romname>.fog` for the explored map).
@@ -71,11 +71,11 @@ Game controllers work too (south button = B, east button = A).
 | `Insert` | the NES's own sprite limits and slowdown on/off |
 | `` ` `` | fast-forward while held |
 
-More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`, `--record`) are in [FEATURES.md](FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`, `--record`) are in [FEATURES.md](docs/FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Input movies
 
-`zelda_wide --record movie.zwm zelda.nes` records what you press (and the hotkeys) frame by frame, together with the save file the run started from: a few KB per minute, no ROM inside. `zelda-wide-replay zelda.nes movie.zwm --out movie.hashes` plays it back without a window and writes a hash of the game and of the picture for every frame; after a change, `--compare movie.hashes` says "IDENTICAL" or names the first frame that differs, and `--dump 100-160 dir` writes those pictures. `tools\win-record.ps1` records into `movies\`; `tools\win-replay.ps1` / `tools/replay.sh` replay a whole folder against its baselines. Step by step: [docs/MOVIES.md](docs/MOVIES.md).
+`zelda_wide --record movie.zwm zelda.nes` records what you press (and the hotkeys) frame by frame, together with the save file the run started from: a few KB per minute, no ROM inside. `zelda-wide-replay zelda.nes movie.zwm --out movie.hashes` plays it back without a window and writes a hash of the game and of the picture for every frame; after a change, `--compare movie.hashes` says "IDENTICAL" or names the first frame that differs, and `--dump 100-160 dir` writes those pictures. `tools\windows\win-record.ps1` records into `movies\`; `tools\windows\win-replay.ps1` / `tools/replay.sh` replay a whole folder against its baselines. Step by step: [docs/MOVIES.md](docs/MOVIES.md).
 
 ## Tests
 
@@ -86,16 +86,17 @@ cmake -B build && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-On Windows `tools\win-test.ps1` runs them and names the crashing section if there is one. `tools/check.sh` (Linux/WSL) is the fast development loop
-(incremental build, all tests, sanitizer mode with `--san`); `tools/linux-update.sh` and `tools\win-update.ps1` update the folder from a new zip without rebuilding everything.
+On Windows `tools\windows\win-test.ps1` runs them and names the crashing section if there is one. `tools/check.sh` (Linux/WSL) is the fast development loop
+(incremental build, all tests, sanitizer mode with `--san`); `tools/linux-update.sh` and `tools\windows\win-update.ps1` update the folder from a new zip without rebuilding everything.
 
 ## Project layout
 
 ```
-src/        emulator core (cpu, ppu, cart, nes), the widescreen compositor (widescreen*.cpp), input movies and the headless replay (session, movie, replay), SDL front-end in main.cpp
-tests/      headless tests (core, overworld decoder, compositor on a synthetic ROM)
-tools/      check.sh (build + tests), Windows build helpers, small utilities
-docs/       BUILDING.md, ARCHITECTURE.md, DEBUGGING.md (debug keys and what to send in a bug report)
+src/        by layer: util/ (threads, timers), core/ (the emulator), game/ (what is known about Zelda 1), shadow/ (neighbour screens),
+            wide/ (the widescreen compositor), app/ (frame driver, input movies, headless replay, the SDL window)
+tests/      headless tests: core/, world/, wide/ (compositor on a synthetic ROM), movie/
+tools/      check.sh (build + tests), review and replay scripts, windows/ (PowerShell build, update, test, movie scripts)
+docs/       FEATURES.md, BUILDING.md, ARCHITECTURE.md (file map), INTERNALS.md (how each feature is built), DEBUGGING.md, MOVIES.md, dev/ (working documents), images/
 ```
 
 A file-by-file map is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

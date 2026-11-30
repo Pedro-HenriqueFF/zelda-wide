@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One command for everything that has to be green before a milestone is delivered:
 #   - builds the library + the three test programs and runs them (fast -O2 build by default; --san or --zip = with AddressSanitizer/UBSan)
-#   - syntax-checks src/main.cpp against the SDL stub (main.cpp can't be built without SDL2)
+#   - syntax-checks src/app/main.cpp against the SDL stub (main.cpp can't be built without SDL2)
 #   - incremental: only changed files are recompiled (objects live in /tmp/zw-build)
 #   - optionally zips the project:  tools/check.sh --zip 18 (--zip-only 18 = zip without checks, for doc-only changes)   ->  zelda-wide-milestone18.zip in $ZW_ZIP_DIR (default: /mnt/user-data/outputs if writable, else ./dist)
 # Output is deliberately short: one line per test program, plus only the FAIL lines and compiler errors/warnings.
@@ -21,7 +21,9 @@ build_obj() {   # $1 = source, $2 = object; returns 0 if ok
   local src="$1" o="$2" d="${2%.o}.d"
   if [ -f "$o" ] && [ -f "$d" ]; then
     local stale="" f
-    for f in $(sed -e 's/^[^:]*://' -e 's/\\$//' "$d" | tr -s ' \n' '\n\n'); do [ "$f" -nt "$o" ] && { stale=1; break; }; done
+    grep -qF "$src" "$d" || stale=1                                    # (a moved or renamed source is not in its old .d file)
+    [ "$src" -nt "$o" ] && stale=1
+    [ -z "$stale" ] && for f in $(sed -e 's/^[^:]*://' -e 's/\\$//' "$d" | tr -s ' \n' '\n\n'); do [ "$f" -nt "$o" ] && { stale=1; break; }; done
     [ -z "$stale" ] && return 0
   fi
   g++ $F -MMD -MF "$d" -c "$src" -o "$o" 2> "${o%.o}.log" || { echo "BUILD FAILED: $(basename "$src")"; grep -E "error" "${o%.o}.log" | head -10; rm -f "$o"; return 1; }
@@ -29,11 +31,11 @@ build_obj() {   # $1 = source, $2 = object; returns 0 if ok
   return 0
 }
 if [ -z "${skipchecks:-}" ]; then
-for src in "$root"/src/*.cpp; do
-  f="$(basename "$src" .cpp)"; [ "$f" = main ] || [ "$f" = replay_main ] && continue       # (every src/*.cpp except the two programs is part of the library)
+for src in "$root"/src/*/*.cpp; do
+  f="$(basename "$src" .cpp)"; [ "$f" = main ] || [ "$f" = replay_main ] && continue       # (every src/*/*.cpp except the two programs is part of the library)
   build_obj "$src" "$B/lib_$f.o" || status=1
 done
-for src in "$root"/tests/*.cpp; do build_obj "$src" "$B/t_$(basename "$src" .cpp).o" || status=1; done
+for src in "$root"/tests/*/*.cpp; do build_obj "$src" "$B/t_$(basename "$src" .cpp).o" || status=1; done
 [ $status -ne 0 ] && exit 1
 for t in test_core test_world test_wide test_movie; do
   objs=("$B/t_$t.o"); [ "$t" = test_wide ] && objs=("$B"/t_test_wide*.o); [ "$t" = test_movie ] && objs=("$B/t_test_movie.o" "$B/t_test_wide_common.o")     # (test_wide is several files)
@@ -46,15 +48,17 @@ done
 fi
 if [ -z "${skipchecks:-}" ]; then
 # CMake can't be run in the sandbox: at least make sure every library source is listed in CMakeLists.txt.
-for src in "$root"/src/*.cpp; do
-  f="$(basename "$src")"; [ "$f" = main.cpp ] && continue
-  grep -q "src/$f" "$root/CMakeLists.txt" || { echo "CMakeLists.txt is missing src/$f (the Windows build would fail)"; status=1; }
+for src in "$root"/src/*/*.cpp "$root"/tests/*/*.cpp; do
+  rel="${src#$root/}"; [ "$rel" = src/app/main.cpp ] && continue
+  grep -q "$rel" "$root/CMakeLists.txt" || { echo "CMakeLists.txt is missing $rel (the Windows build would fail)"; status=1; }
 done
-for src in "$root"/tests/*.cpp; do
-  f="$(basename "$src")"
-  grep -q "tests/$f" "$root/CMakeLists.txt" || { echo "CMakeLists.txt is missing tests/$f (test link errors on Windows)"; status=1; }
-done
-if g++ -std=c++17 -Wall -Wextra -fsyntax-only -I"$root/tools/sdl_stub" -I"$root/src" "$root/src/main.cpp" 2> "$B/main.log"; then
+python3 "$root/tools/check_layers.py" "$root" || status=1
+if g++ -std=c++17 -Wall -Wextra -fsyntax-only -I"$root/src" "$root/src/app/replay_main.cpp" 2> "$B/replay_main.log"; then      # (the headless replay program needs no SDL)
+  echo "replay_main.cpp OK"; grep -E "warning" "$B/replay_main.log" | head -5
+else
+  echo "replay_main.cpp FAILED"; grep -E "error" "$B/replay_main.log" | head -10; status=1
+fi
+if g++ -std=c++17 -Wall -Wextra -fsyntax-only -I"$root/tools/sdl_stub" -I"$root/src" "$root/src/app/main.cpp" 2> "$B/main.log"; then
   echo "main.cpp OK"; grep -E "warning" "$B/main.log" | head -5
 else
   echo "main.cpp FAILED"; grep -E "error" "$B/main.log" | head -10; status=1

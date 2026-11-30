@@ -49,5 +49,6 @@ __pycache__/
 
 # Input movies and their baselines (they hold your save file)
 movies/
+dumps/
 *.zwm
 *.hashes

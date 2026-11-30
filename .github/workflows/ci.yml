@@ -3,16 +3,21 @@ name: CI
 permissions:
   contents: read
 
+# Every push to main and every pull request builds and tests on Linux and Windows.
+# Milestone tags (m123, ...) are only history: they start nothing. A RELEASE tag (v1.0, v1.1, ...) builds a Windows zip and a Linux tarball and
+# publishes them as a GitHub Release; the sanitizer job runs on release tags and on demand (Actions tab > CI > Run workflow).
 on:
   push:
     branches: [main, master]
+    tags: ['v[0-9]*']
   pull_request:
+  workflow_dispatch:
 
 jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y build-essential cmake libsdl2-dev
       - name: Configure
@@ -21,14 +26,85 @@ jobs:
         run: cmake --build build -j 4
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Package the Linux tarball (release tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          dir="zelda-wide-${GITHUB_REF_NAME}-linux-x86_64"
+          mkdir "$dir"
+          cp build/zelda_wide build/zelda-wide-replay "$dir/"
+          strip "$dir/zelda_wide" "$dir/zelda-wide-replay"
+          cp README.md LICENSE CHANGELOG.md docs/MOVIES.md docs/DEBUGGING.md "$dir/"
+          tar czf "$dir.tar.gz" "$dir"
+      - name: Keep the tarball for the release job
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-package
+          path: zelda-wide-*-linux-x86_64.tar.gz
+          retention-days: 7
 
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Configure (downloads and builds SDL2 on the first run)
         run: cmake -B build
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package the Windows zip (release tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $dir = "zelda-wide-${{ github.ref_name }}-windows"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item build/Release/zelda_wide.exe, build/Release/zelda-wide-replay.exe, build/Release/SDL2.dll $dir
+          Copy-Item README.md, LICENSE, CHANGELOG.md $dir
+          Copy-Item docs/MOVIES.md, docs/DEBUGGING.md $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+      - name: Keep the zip for the release job
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-package
+          path: zelda-wide-*-windows.zip
+          retention-days: 7
+
+  release:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0          # (the whole history and the milestone tags: the notes name the milestone)
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: '*-package'
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          milestone="$(git describe --tags --match 'm[0-9]*' --abbrev=0 2>/dev/null || echo unknown)"
+          {
+            echo "Built from ${GITHUB_REF_NAME} (commit ${GITHUB_SHA::7}, milestone ${milestone#m})."
+            echo
+            echo "- **Windows:** unzip and run \`zelda_wide.exe path\\to\\zelda.nes\`."
+            echo "- **Linux:** \`tar xzf\` the tarball, install SDL2 (\`sudo apt install libsdl2-2.0-0\` or your distribution's package) and run \`./zelda_wide path/to/zelda.nes\`. Built on Ubuntu; an older distribution may need a build from source (docs/BUILDING.md)."
+            echo
+            echo "You need your own Zelda 1 (US, PRG0) ROM; it is not included. What changed: https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md"
+          } > release-notes.md
+          gh release create "$GITHUB_REF_NAME" zelda-wide-*-windows.zip zelda-wide-*-linux-x86_64.tar.gz --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+
+  sanitizers:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: AddressSanitizer + UBSan build and all tests (the layering check too)
+        run: bash tools/check.sh --san

@@ -1,0 +1,209 @@
+// Input movies and the headless replay: the file format (every kind of mistake), recording, replaying a tiny game that reads the controller
+// (same movie = same hashes, any thread count; a changed button, command, picture shape, save or thread count = a different hash at the
+// right frame), hash files and picture dumps. Own fixture (a fresh game per replay): no shared state with test_wide.
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include "../common/test_wide_common.h"
+#include "app/movie.h"
+#include "app/replay.h"
+#include "app/session.h"
+#include "shadow/shadow.h"
+#include "util/parallel.h"
+
+namespace {
+// The synthetic ROM plus a game of a few instructions: reset puts the game in overworld play and enables the NMI; the NMI reads the controller into $20 and counts frames in $21.
+std::vector<uint8_t> gameRom() {
+    std::vector<uint8_t> img = makeFakeZeldaRom();
+    uint8_t* bank = &img[16 + 7 * 16384];
+    const uint8_t reset[] = {0x78, 0xA9, 0x05, 0x85, 0x12, 0xA9, 0x00, 0x85, 0x10, 0xA9, 0x37, 0x85, 0xEB, 0xA9, 0x78, 0x85, 0x70, 0xA9, 0x8D, 0x85, 0x84,
+                             0xA9, 0x01, 0x85, 0x11, 0xA9, 0x80, 0x8D, 0x00, 0x20, 0x4C, 0x1E, 0xC0};   // mode 5 (play), overworld, room $37, Link at (120,141), NMI on
+    const uint8_t nmi[] = {0xA9, 0x01, 0x8D, 0x16, 0x40, 0xA9, 0x00, 0x8D, 0x16, 0x40, 0xA2, 0x08, 0xAD, 0x16, 0x40, 0x4A, 0x26, 0x20, 0xCA, 0xD0, 0xF7, 0xE6, 0x21, 0x40};
+    std::memcpy(bank, reset, sizeof reset); std::memcpy(bank + 0x40, nmi, sizeof nmi);
+    bank[0x3FFA] = 0x40; bank[0x3FFB] = 0xC0; bank[0x3FFC] = 0x00; bank[0x3FFD] = 0xC0;
+    return img;
+}
+uint64_t romHash() { auto n = std::make_unique<Nes>(); std::string e; n->cart.loadFromMemory(gameRom(), e); return Movie::romHashOf(n->cart.prgData()); }
+size_t saveSize() { auto n = std::make_unique<Nes>(); std::string e; n->cart.loadFromMemory(gameRom(), e); return n->cart.saveRam().size(); }
+
+std::vector<uint8_t> gWorld;                                    // the save RAM the fixture lays the overworld's tiles and attributes in (PlayAreaTiles lives there)
+Movie makeMovie(int frames) {
+    Movie m; m.romHash = romHash(); m.spinThreads = 4; m.save = gWorld;
+    for (int f = 0; f < frames; f++) {
+        if (f == 0) m.events.push_back({0, Movie::kEvAspect, 1778});
+        if (f == 40) m.recordCommand(Session::kCmdZoomCycle);
+        if (f == 70) m.events.push_back({70, Movie::kEvAspect, 1333});
+        m.buttons.push_back((uint8_t)((f / 7) & 0xFF));
+    }
+    return m;
+}
+
+bool play(const Movie& m, std::vector<FrameHash>& h, std::string& err, int* spinThreads = nullptr, const ReplayOptions& opt = ReplayOptions()) {
+    auto nes = std::make_unique<Nes>(); auto wide = std::make_unique<Widescreen>(); auto shadows = std::make_unique<ShadowSet>();
+    if (!nes->cart.loadFromMemory(gameRom(), err)) return false;
+    const bool ok = replayMovie(*nes, *wide, *shadows, m, opt, h, err);
+    if (spinThreads) *spinThreads = shadows->spinThreads;
+    return ok;
+}
+}
+
+int main() {
+    const bool stages = std::getenv("ZW_TIME") != nullptr;                // (ZW_TIME=1: name each stage on stderr, so a crash shows where it was)
+    auto stage = [&](const char* name) { if (stages) { std::fprintf(stderr, "[movie test] %s\n", name); std::fflush(stderr); } };
+    { auto ctx = std::make_unique<Ctx>(); if (!ctx->setup()) return 1; gWorld = ctx->nes->cart.saveRam(); }
+    // ---- the file format ----
+    stage("file format");
+    {
+        Movie m = makeMovie(100);
+        m.save = {1, 2, 3}; m.fog = {4, 5}; m.beyond = {'a', 'b', 'c', 'd'}; m.flags = Movie::kNoFog;
+        const std::vector<uint8_t> b = m.toBytes();
+        Movie r; std::string err;
+        CHECK(Movie::fromBytes(b, r, err));
+        CHECK(r.buttons == m.buttons && r.save == m.save && r.fog == m.fog && r.beyond == m.beyond);
+        CHECK(r.romHash == m.romHash && r.spinThreads == 4 && r.flags == Movie::kNoFog && r.events.size() == m.events.size());
+        CHECK_EQ(r.events[1].kind, Movie::kEvCommand); CHECK_EQ(r.events[1].value, Session::kCmdZoomCycle); CHECK_EQ(r.events[1].frame, 40);
+        // recording: an aspect event only when the shape changes
+        Movie rec; rec.recordFrame(1, 1333); rec.recordFrame(2, 1333); rec.recordCommand(Session::kCmdFog); rec.recordFrame(3, 1778);
+        CHECK_EQ(rec.frames(), 3); CHECK_EQ(rec.events.size(), 3);
+        { Movie w; w.recordFrame(0, 1333, 720); w.recordFrame(0, 1333, 720); w.recordFrame(0, 1333, 900); w.recordFrame(0, 1333, 0);          // the window's height: an event only when it changes (0 = unknown)
+          int n = 0; for (const Movie::Event& e : w.events) n += e.kind == Movie::kEvWindow; CHECK_EQ(n, 2); }
+        CHECK(rec.events[1].kind == Movie::kEvCommand && rec.events[1].frame == 2 && rec.events[2].kind == Movie::kEvAspect && rec.events[2].frame == 2);
+        // every kind of mistake is refused with a message, never a crash
+        auto bad = [&](std::vector<uint8_t> v, const char* what) { Movie x; std::string e; const bool ok = Movie::fromBytes(v, x, e); if (ok || e.empty()) { std::printf("not refused: %s\n", what); } CHECK(!ok && !e.empty()); };
+        bad({}, "empty"); bad(std::vector<uint8_t>(b.begin(), b.begin() + 20), "short header");
+        bad(std::vector<uint8_t>(b.begin(), b.end() - 1), "cut short");
+        { auto v = b; v.push_back(0); bad(v, "extra byte"); }
+        { auto v = b; v[0] ^= 1; bad(v, "magic"); }
+        { auto v = b; v[4] = 9; bad(v, "version"); }
+        { auto v = b; v[6] = 0; v[7] = 0; bad(v, "zero threads"); }
+        { auto v = b; v[19] = 0x7F; bad(v, "huge save size"); }
+        { auto v = b; v[31] = 0x7F; bad(v, "huge frame count"); }
+        { auto v = b; v[35] = 0x7F; bad(v, "huge event count"); }
+        { Movie x = m; x.events[2].frame = 3; bad(x.toBytes(), "events out of order"); }
+        { auto v = b; v[v.size() - 9] = 100; bad(v, "event past the last frame"); }        // (the last event record starts 9 bytes from the end: frame, kind, value)
+        { Movie x = m; x.events[1].value = 0; bad(x.toBytes(), "command 0"); }
+        { Movie x = m; x.events[0].value = 5; bad(x.toBytes(), "tiny aspect"); }
+        { Movie x = m; x.events[1].kind = 9; bad(x.toBytes(), "unknown event"); }
+        { Movie x = m; x.events[0].kind = Movie::kEvWindow; x.events[0].value = 50; bad(x.toBytes(), "tiny window"); }
+        { Movie x = m; x.events[0].kind = Movie::kEvWindow; x.events[0].value = 100000; bad(x.toBytes(), "huge window"); }
+        { Movie x = m; x.events[0].kind = Movie::kEvWindow; x.events[0].value = 720; Movie y; std::string e5; CHECK(Movie::fromBytes(x.toBytes(), y, e5)); }
+        { Movie x; x.romHash = 1; x.buttons.push_back(0); x.events.push_back({0, Movie::kEvCommand, 1}); auto v = x.toBytes(); v[28] = 0; v.erase(v.begin() + 36); bad(v, "event in an empty movie"); }   // (frame count 0, the button byte removed)
+        { Movie x = makeMovie(10); x.recordCommand(Session::kCmdFog); x.events.push_back({10, Movie::kEvCommand, 1}); Movie y; std::string e3; CHECK(Movie::fromBytes(x.toBytes(), y, e3)); CHECK_EQ(y.events.size(), x.events.size() - 2); }   // (events after the last frame are left out)
+        std::string e; Movie x;
+        CHECK(!Movie::loadFile("no_such_movie.zwm", x, e) && !e.empty());
+        // random damage: never a crash, and what is accepted is consistent
+        srand(7);
+        for (int i = 0; i < 3000; i++) {
+            auto v = b; for (int k = 0; k < 1 + rand() % 3; k++) v[(size_t)rand() % v.size()] = (uint8_t)rand();
+            if (i % 5 == 0) v.resize((size_t)rand() % v.size());
+            Movie y; std::string e2; if (Movie::fromBytes(v, y, e2)) CHECK(y.toBytes().size() == v.size());
+        }
+        // saving makes the folder (--record movies\\name.zwm on a fresh checkout) and says no when it cannot
+        { std::error_code ec; std::filesystem::remove_all("movie_test_dir", ec);
+          Movie one = makeMovie(5); CHECK(one.saveFile("movie_test_dir/sub/one.zwm")); Movie back; std::string e4; CHECK(Movie::loadFile("movie_test_dir/sub/one.zwm", back, e4) && back.frames() == 5);
+          CHECK(!one.saveFile("movie_test_dir/sub/one.zwm/inside.zwm"));                  // (the parent is a file)
+          std::filesystem::remove_all("movie_test_dir", ec); }
+        CHECK(m.saveFile("movie_test.zwm")); Movie f; CHECK(Movie::loadFile("movie_test.zwm", f, err) && f.buttons == m.buttons); std::remove("movie_test.zwm");
+    }
+    // ---- replay ----
+    stage("replay");
+    {
+        std::string err; std::vector<FrameHash> a, b;
+        const Movie m = makeMovie(120);
+        CHECK(play(m, a, err)); CHECK_EQ(a.size(), 120);
+        CHECK(play(m, b, err)); CHECK(compareHashes(a, b).same());                       // the same movie twice: the same game and picture
+        const int saved = par::maxThreads();
+        par::maxThreads() = 1; std::vector<FrameHash> one; CHECK(play(m, one, err));
+        par::maxThreads() = 4; std::vector<FrameHash> four; CHECK(play(m, four, err));
+        par::maxThreads() = saved;
+        CHECK(compareHashes(one, four).same() && compareHashes(a, one).same());          // ... on any number of threads
+        CHECK(a[10].ram != a[11].ram || a[11].ram != a[12].ram);                          // (the game does run: it counts frames)
+        { Movie x = m; x.events.insert(x.events.begin() + 1, {0, Movie::kEvWindow, 600}); std::vector<FrameHash> h; CHECK(play(x, h, err)); CHECK(compareHashes(a, h).same()); }   // (the window's height only matters for dumps)
+        // a changed button: the game's memory differs from that frame on (the NMI that reads it runs within a frame), the picture does not depend on it
+        { Movie x = m; x.buttons[50] ^= 0x10; std::vector<FrameHash> h; CHECK(play(x, h, err));
+          const HashDiff d = compareHashes(a, h); CHECK(d.firstGame >= 50 && d.firstGame <= 51); CHECK(!d.same()); }
+        // a command (the zoom) and the picture's shape change the picture and not the game
+        { Movie x = m; x.events.erase(x.events.begin() + 1); std::vector<FrameHash> h; CHECK(play(x, h, err));
+          const HashDiff d = compareHashes(a, h); CHECK_EQ(d.firstGame, -1); CHECK(d.firstPicture >= 40 && d.firstPicture <= 41); }
+        { Movie x = m; x.events[0].value = 1333; std::vector<FrameHash> h; CHECK(play(x, h, err));
+          const HashDiff d = compareHashes(a, h); CHECK_EQ(d.firstGame, -1); CHECK(d.firstPicture >= 0 && d.firstPicture <= 1); }
+        // the start state: the save RAM is part of the game's memory
+        { Movie x = m; x.save.assign(saveSize(), 0x5A); std::vector<FrameHash> h; CHECK(play(x, h, err));
+          const HashDiff d = compareHashes(a, h); CHECK_EQ(d.firstGame, 0); }
+        { Movie x = m; x.save.assign(saveSize() + 1, 0); std::vector<FrameHash> h; CHECK(!play(x, h, err) && !err.empty()); }
+        { Movie x = m; x.romHash ^= 1; std::vector<FrameHash> h; CHECK(!play(x, h, err) && err.find("another ROM") != std::string::npos); }
+        { Movie x = m; x.events.push_back({100, Movie::kEvCommand, 200}); std::vector<FrameHash> h; CHECK(!play(x, h, err) && err.find("command") != std::string::npos); }
+        { Movie x = m; x.flags = Movie::kNoWide; std::vector<FrameHash> h; CHECK(play(x, h, err)); CHECK_EQ(compareHashes(a, h).firstGame, -1); CHECK(compareHashes(a, h).firstPicture >= 0); }
+        stage("shadow spin threads");
+        // the thread count of the recording machine reaches the shadow games' spin-up speed
+        { int st = 0; std::vector<FrameHash> h; CHECK(play(m, h, err, &st)); CHECK_EQ(st, 4);
+          auto sp = std::make_unique<ShadowSet>(); ShadowSet& s = *sp; s.spinThreads = 1; const int slow = s.spinStepsFor(1); s.spinThreads = 8; const int fast = s.spinStepsFor(1);
+          CHECK(fast > slow); CHECK_EQ(fast, ShadowSet::spinSteps(1, 8)); s.forceSpinSteps = 5; CHECK_EQ(s.spinStepsFor(1), 5); }
+        stage("picture dumps");
+        // picture dumps
+        {   // (no exceptions and no open files when the folder is removed: Windows refuses to delete an open file and throws)
+            ReplayOptions o; o.dumpFrom = 2; o.dumpTo = 3; o.dumpDir = "movie_test_dump"; std::error_code ec;
+            std::filesystem::remove_all(o.dumpDir, ec); o.dumpDir = "movie_test_dump/nested";      // (a folder that does not exist: the replay makes it)
+            std::vector<FrameHash> h; CHECK(play(m, h, err, nullptr, o));
+            bool has3, has4, has5, bmp = false;
+            { std::ifstream f3("movie_test_dump/nested/f_0003.bmp", std::ios::binary), f4("movie_test_dump/nested/f_0004.bmp", std::ios::binary), f5("movie_test_dump/nested/f_0005.bmp", std::ios::binary);
+              has3 = (bool)f3; has4 = (bool)f4; has5 = (bool)f5; char mg[2] = {}; f3.read(mg, 2); bmp = mg[0] == 'B' && mg[1] == 'M'; }
+            CHECK(has3 && has4 && !has5 && bmp);
+            std::filesystem::remove_all("movie_test_dump", ec);
+            // dumps show the window (the recorded height, the picture's shape) unless asked for the raw canvas
+            auto bmpDims = [](const char* path, int& w, int& h) { std::ifstream f(path, std::ios::binary); unsigned char hd[26] = {}; f.read((char*)hd, 26); w = hd[18] | hd[19] << 8; h = hd[22] | hd[23] << 8; };
+            Movie mw = m; mw.events.insert(mw.events.begin() + 1, {0, Movie::kEvWindow, 600});
+            ReplayOptions ow; ow.dumpFrom = 2; ow.dumpTo = 2; ow.dumpDir = "movie_test_dump/win"; CHECK(play(mw, h, err, nullptr, ow));
+            ReplayOptions oc = ow; oc.canvasOnly = true; oc.dumpDir = "movie_test_dump/raw"; CHECK(play(mw, h, err, nullptr, oc));
+            ReplayOptions oh2 = ow; oh2.windowHeight = 300; oh2.dumpDir = "movie_test_dump/h300"; CHECK(play(mw, h, err, nullptr, oh2));
+            int w1 = 0, h1 = 0, w2 = 0, h2 = 0, w3 = 0, h3 = 0;
+            bmpDims("movie_test_dump/win/f_0003.bmp", w1, h1); bmpDims("movie_test_dump/raw/f_0003.bmp", w2, h2); bmpDims("movie_test_dump/h300/f_0003.bmp", w3, h3);
+            CHECK(w1 == 1067 && h1 == 600);                               // (600 high, the 1.778 shape of the recording)
+            CHECK(w3 == 533 && h3 == 300);                                // (--height wins over the recorded one)
+            CHECK(w2 != w1 && h2 != h1 && w2 > 0);                        // (the raw canvas keeps its own size)
+            std::filesystem::remove_all("movie_test_dump", ec);
+        }
+        stage("window picture");
+        {   // composeWindow: the canvas stretched, bars, the dim, pieces at their whole-number scale, the mist and the save fade
+            Canvas c; c.w = 256; c.h = 240; c.pixels.assign(256 * 240, 0xFF102030u);
+            Overlay none;
+            auto rgb = [](const Canvas& x, int px, int py) { return x.pixels[(size_t)py * x.w + px] & 0xFFFFFFu; };
+            Canvas w1 = composeWindow(c, none, 0, 512, 480); CHECK(w1.w == 512 && w1.h == 480); CHECK_EQ(rgb(w1, 256, 240), 0x102030u); CHECK_EQ(rgb(w1, 0, 0), 0x102030u);
+            Canvas w2 = composeWindow(c, none, 0, 800, 480); CHECK_EQ(rgb(w2, 5, 240), 0u); CHECK_EQ(rgb(w2, 400, 240), 0x102030u);          // (bars on the sides)
+            Overlay dim; dim.dim = 0.5f; Canvas w3 = composeWindow(c, dim, 0, 512, 480); CHECK_EQ(rgb(w3, 100, 100), 0x081018u);
+            Overlay pieces; OverlayImage red; red.w = 4; red.h = 4; red.pixels.assign(16, 0xFFFF0000u); red.maxWidthFrac = red.maxHeightFrac = 0.5f; pieces.images.push_back(red);   // 4x4 at scale 60 in the middle
+            OverlayImage glass; glass.w = 2; glass.h = 2; glass.pixels.assign(4, 0x80000000u); glass.anchorX = glass.anchorY = glass.pivotX = glass.pivotY = 0; glass.maxWidthFrac = glass.maxHeightFrac = 0.1f; pieces.images.push_back(glass);
+            OverlayImage empty; pieces.images.push_back(empty); OverlayImage cut; cut.w = 8; cut.h = 8; cut.pixels.assign(3, 0xFFFFFFFFu); pieces.images.push_back(cut);   // (malformed pieces are skipped)
+            Canvas w4 = composeWindow(c, pieces, 0, 512, 480);
+            CHECK_EQ(rgb(w4, 256, 240), 0xFF0000u); CHECK_EQ(rgb(w4, 150, 130), 0xFF0000u); CHECK_EQ(rgb(w4, 100, 300), 0x102030u); CHECK_EQ(rgb(w4, 5, 5), 0x070F17u);
+            Overlay mist; mist.mistW = mist.mistH = 2; mist.mist.assign(4, 0xFFFFFFFFu); Canvas w5 = composeWindow(c, mist, 0, 512, 480); CHECK_EQ(rgb(w5, 300, 300), 0xFFFFFFu);
+            Canvas w6 = composeWindow(c, none, Session::kFadeFrames, 512, 480); CHECK_EQ(rgb(w6, 256, 240), 0u);
+            Canvas w7 = composeWindow(c, none, Session::kFadeFrames / 2, 512, 480); CHECK_EQ(rgb(w7, 256, 240), 0x081018u);
+            Canvas bad; bad.w = 0; bad.h = 0; Canvas w8 = composeWindow(bad, none, 0, 64, 64); CHECK(w8.w == 64 && w8.h == 64);                       // (an empty canvas: a black window, no crash)
+        }
+        stage("hash files");
+        // hash files
+        { CHECK(writeHashes("movie_test.hashes", m.romHash, a)); std::vector<FrameHash> r; uint64_t rh = 0;
+          CHECK(readHashes("movie_test.hashes", rh, r, err) && rh == m.romHash && compareHashes(a, r).same());
+          std::vector<FrameHash> shorter(a.begin(), a.end() - 5); const HashDiff d = compareHashes(a, shorter); CHECK(!d.same() && d.firstGame < 0 && d.framesA == 120 && d.framesB == 115);
+          std::ifstream in("movie_test.hashes"); std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()); in.close();
+          { std::ofstream o("movie_test.hashes", std::ios::trunc); o << all.substr(0, all.size() / 2); } CHECK(!readHashes("movie_test.hashes", rh, r, err) && !err.empty());
+          { std::ofstream o("movie_test.hashes", std::ios::trunc); o << "XXXX 3 0\n"; } CHECK(!readHashes("movie_test.hashes", rh, r, err));
+          { std::ofstream o("movie_test.hashes", std::ios::trunc); o << "ZWH1 999999999 0\n"; } CHECK(!readHashes("movie_test.hashes", rh, r, err));
+          CHECK(!readHashes("no_such.hashes", rh, r, err)); std::remove("movie_test.hashes"); }
+        stage("random commands");
+        {   // stress: random buttons, every command, odd window shapes and heights on a replay (the sanitizers watch; twice the same = the same hashes)
+            uint32_t rs = std::getenv("ZW_SEED") ? (uint32_t)std::atoi(std::getenv("ZW_SEED")) : 99;
+            auto rnd = [&]() { rs = rs * 1664525u + 1013904223u; return rs >> 8; };
+            Movie x = makeMovie(0); const int frames = std::getenv("ZW_ITER") ? std::atoi(std::getenv("ZW_ITER")) / 2 : 300;
+            for (int f = 0; f < frames; f++) {
+                if (rnd() % 9 == 0) x.recordCommand((uint8_t)(1 + rnd() % (Session::kCmdCount - 1)));
+                x.recordFrame((uint8_t)rnd(), 100 + (int)(rnd() % 9901), rnd() % 4 == 0 ? 100 + (int)(rnd() % 4000) : 0);
+            }
+            std::vector<FrameHash> h1, h2; CHECK(play(x, h1, err)); CHECK(play(x, h2, err)); CHECK_EQ(h1.size(), (size_t)frames); CHECK(compareHashes(h1, h2).same());
+        }
+        CHECK_EQ(Session::aspectMilli(1.7778), 1778); CHECK_EQ(Session::aspectMilli(0.0), 100); CHECK_EQ(Session::aspectMilli(99.0), 10000);
+    }
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

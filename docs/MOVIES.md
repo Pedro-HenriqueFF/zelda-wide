@@ -15,12 +15,12 @@ $rom = "C:\path\to\zelda.nes"
 
 ## 0. Build once
 
-`tools\win-build.ps1` builds both programs: `build\Release\zelda_wide.exe` (the game) and `build\Release\zelda-wide-replay.exe` (the replay).
+`tools\windows\win-build.ps1` builds both programs: `build\Release\zelda_wide.exe` (the game) and `build\Release\zelda-wide-replay.exe` (the replay).
 
 ## 1. Record a movie
 
 ```
-powershell -ExecutionPolicy Bypass -File tools\win-record.ps1 -Rom $rom -Name border-walk
+powershell -ExecutionPolicy Bypass -File tools\windows\win-record.ps1 -Rom $rom -Name border-walk
 ```
 
 This starts the game and writes `movies\border-walk.zwm` (the folder is created). Play, then close the window; the console says `Movie of N frames written`. The file is also saved every 10 seconds. The same without the script: `build\Release\zelda_wide.exe --record movies\border-walk.zwm $rom`.
@@ -43,12 +43,12 @@ Each prints `replayed N frames in X s, digest ...`. The two digests must be equa
 build\Release\zelda-wide-replay.exe $rom movies\border-walk.zwm --out movies\border-walk.hashes
 ```
 
-Or for every movie in `movies\` at once (movies without a baseline get one): `powershell -ExecutionPolicy Bypass -File tools\win-replay.ps1 -Rom $rom`.
+Or for every movie in `movies\` at once (movies without a baseline get one): `powershell -ExecutionPolicy Bypass -File tools\windows\win-replay.ps1 -Rom $rom`.
 
 ## 4. After a change: compare
 
 ```
-powershell -ExecutionPolicy Bypass -File tools\win-replay.ps1 -Rom $rom
+powershell -ExecutionPolicy Bypass -File tools\windows\win-replay.ps1 -Rom $rom
 ```
 
 | Output | Meaning |
@@ -59,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File tools\win-replay.ps1 -Rom $rom
 | `... the baseline has 3600 frames, this run 3000` | the movie or the baseline is not the one the other was made from |
 | `this movie was recorded on another ROM` | a movie only replays on the ROM it was recorded on |
 
-Frames are counted from 1. To look at the difference: `build\Release\zelda-wide-replay.exe $rom movies\border-walk.zwm --dump 800-830 dumps\walk` writes `dumps\walk\f_0800.bmp` ... (the folder is created; `tools/sheet.py` reads them). The pictures show the window as you saw it: the game picture with the cave and inventory boxes, the HUD, the dim and the save fade on top, at the window height recorded in the movie (at most 1080; 720 for movies recorded before this was stored). `--height 540` makes smaller files, `--canvas-only` writes the compositor's raw canvas instead (no boxes or HUD: those are drawn on top of it by the game window). It is a software redraw of what the window shows, so smoothed pieces can differ by a pixel or two. If the change is what you wanted, write new baselines: `tools\win-replay.ps1 -Rom $rom -Rebase`.
+Frames are counted from 1. To look at the difference: `build\Release\zelda-wide-replay.exe $rom movies\border-walk.zwm --dump 800-830 dumps\walk` writes `dumps\walk\f_0800.bmp` ... (the folder is created; `tools/sheet.py` reads them). The pictures show the window as you saw it: the game picture with the cave and inventory boxes, the HUD, the dim and the save fade on top, at the window height recorded in the movie (at most 1080; 720 for movies recorded before this was stored). `--height 540` makes smaller files, `--canvas-only` writes the compositor's raw canvas instead (no boxes or HUD: those are drawn on top of it by the game window). It is a software redraw of what the window shows, so smoothed pieces can differ by a pixel or two. If the change is what you wanted, write new baselines: `tools\windows\win-replay.ps1 -Rom $rom -Rebase`.
 
 ## 5. Bug reports
 
@@ -86,8 +86,8 @@ Record a movie of the bug (start it as close to the bug as the title screen allo
 | `... --compare FILE.hashes` | compare with them: exit code 0 identical, 1 different, 2 error |
 | `... --dump 800-830 DIR [--height N] [--canvas-only]` | write pictures of frames 800 to 830 (`DIR` is created): the window with boxes and HUD, `N` pixels high, or the raw canvas |
 | `zelda-wide-replay --info FILE.zwm` | what the movie holds (frames, length, thread count, ...) |
-| `tools\win-record.ps1 -Rom ROM -Name NAME` | record into `movies\NAME.zwm` |
-| `tools\win-replay.ps1 -Rom ROM [-Dir movies] [-Rebase]` | replay a folder against the baselines |
+| `tools\windows\win-record.ps1 -Rom ROM -Name NAME` | record into `movies\NAME.zwm` |
+| `tools\windows\win-replay.ps1 -Rom ROM [-Dir movies] [-Rebase]` | replay a folder against the baselines |
 
 ## Good to know
 

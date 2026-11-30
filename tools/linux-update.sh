@@ -31,9 +31,11 @@ done
 for dir in src tests tools docs; do
   [ -d "$root/$dir" ] || continue
   for f in $(cd "$root" && find "$dir" -type f | sort); do
+    case "$f" in docs/images/*) continue;; esac                         # (the screenshot is not in the zip: keep it)
     if [ ! -f "$src/$f" ]; then rm -f "$root/$f"; removed=$((removed + 1)); echo "  removed $f"; fi
   done
 done
+[ -f "$root/FEATURES.md" ] && [ -f "$src/docs/FEATURES.md" ] && { rm -f "$root/FEATURES.md"; removed=$((removed + 1)); echo "  removed FEATURES.md"; }     # (moved to docs/)
 chmod +x "$root"/tools/*.sh 2>/dev/null || true
 echo "$changed files updated, $same unchanged, $removed removed."
 if [ "$build" = "--build" ]; then
