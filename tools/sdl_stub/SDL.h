@@ -6,7 +6,7 @@ typedef uint8_t Uint8; typedef uint32_t Uint32; typedef uint64_t Uint64;
 struct SDL_Window; struct SDL_Renderer; struct SDL_Texture; struct SDL_GameController;
 enum { SDL_INIT_VIDEO=1, SDL_INIT_GAMECONTROLLER=2, SDL_WINDOWPOS_CENTERED=0, SDL_WINDOW_RESIZABLE=1,
   SDL_WINDOW_FULLSCREEN_DESKTOP=2, SDL_RENDERER_ACCELERATED=1, SDL_RENDERER_SOFTWARE=2, SDL_RENDERER_PRESENTVSYNC=4,
-  SDL_PIXELFORMAT_ARGB8888=1, SDL_TEXTUREACCESS_STREAMING=1, SDL_QUIT=1, SDL_KEYDOWN=2, SDL_CONTROLLERDEVICEADDED=3 };
+  SDL_PIXELFORMAT_ARGB8888=1, SDL_TEXTUREACCESS_STREAMING=1, SDL_QUIT=1, SDL_KEYDOWN=2, SDL_CONTROLLERDEVICEADDED=3, SDL_CONTROLLERDEVICEREMOVED=4 };
 #define SDL_HINT_RENDER_SCALE_QUALITY "x"
 enum SDL_Scancode { SDL_SCANCODE_X, SDL_SCANCODE_Z, SDL_SCANCODE_F1, SDL_SCANCODE_T, SDL_SCANCODE_L, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_TAB, SDL_SCANCODE_BACKSPACE,
   SDL_SCANCODE_RETURN, SDL_SCANCODE_UP, SDL_SCANCODE_W, SDL_SCANCODE_DOWN, SDL_SCANCODE_S, SDL_SCANCODE_LEFT,
@@ -29,6 +29,7 @@ int SDL_RenderSetLogicalSize(SDL_Renderer*, int, int); int SDL_GetRendererOutput
 SDL_Texture* SDL_CreateTexture(SDL_Renderer*, Uint32, int, int, int);
 int SDL_NumJoysticks(); int SDL_IsGameController(int); SDL_GameController* SDL_GameControllerOpen(int);
 void SDL_GameControllerClose(SDL_GameController*);
+int SDL_GameControllerGetAttached(SDL_GameController*); const char* SDL_GameControllerName(SDL_GameController*);
 int SDL_GameControllerGetButton(SDL_GameController*, SDL_GameControllerButton);
 int16_t SDL_GameControllerGetAxis(SDL_GameController*, SDL_GameControllerAxis);
 const Uint8* SDL_GetKeyboardState(int*); int SDL_PollEvent(SDL_Event*);

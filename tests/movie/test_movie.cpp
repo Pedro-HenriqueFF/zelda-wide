@@ -6,6 +6,7 @@
 #include <fstream>
 #include "../common/test_wide_common.h"
 #include "app/movie.h"
+#include "app/gamepad.h"
 #include "app/replay.h"
 #include "app/session.h"
 #include "util/bmp.h"
@@ -52,6 +53,29 @@ int main() {
     const bool stages = std::getenv("ZW_TIME") != nullptr;                // (ZW_TIME=1: name each stage on stderr, so a crash shows where it was)
     auto stage = [&](const char* name) { if (stages) { std::fprintf(stderr, "[movie test] %s\n", name); std::fflush(stderr); } };
     { auto ctx = std::make_unique<Ctx>(); if (!ctx->setup()) return 1; gWorld = ctx->nes->cart.saveRam(); }
+    // ---- game controller (PS5 / any SDL pad): the mapping, without SDL ----
+    stage("gamepad");
+    {
+        auto press = [](auto set) { PadState p; set(p); return padButtons(p); };
+        CHECK_EQ(padButtons(PadState{}), 0);
+        CHECK_EQ(press([](PadState& p) { p.east = true; }),  BTN_A);        // Circle = the sword
+        CHECK_EQ(press([](PadState& p) { p.south = true; }), BTN_B);        // Cross = the item
+        CHECK_EQ(press([](PadState& p) { p.back = true; }),  BTN_SELECT);   // Create
+        CHECK_EQ(press([](PadState& p) { p.start = true; }), BTN_START);    // Options
+        CHECK_EQ(press([](PadState& p) { p.up = true; }),    BTN_UP);
+        CHECK_EQ(press([](PadState& p) { p.down = true; }),  BTN_DOWN);
+        CHECK_EQ(press([](PadState& p) { p.left = true; }),  BTN_LEFT);
+        CHECK_EQ(press([](PadState& p) { p.right = true; }), BTN_RIGHT);
+        // the left stick: a dead zone, then the four directions (y grows downwards)
+        CHECK_EQ(press([](PadState& p) { p.stickX = kPadDeadZone; p.stickY = -kPadDeadZone; }), 0);              // exactly on the edge: still centred
+        CHECK_EQ(press([](PadState& p) { p.stickX = kPadDeadZone + 1; }),  BTN_RIGHT);
+        CHECK_EQ(press([](PadState& p) { p.stickX = -kPadDeadZone - 1; }), BTN_LEFT);
+        CHECK_EQ(press([](PadState& p) { p.stickY = kPadDeadZone + 1; }),  BTN_DOWN);
+        CHECK_EQ(press([](PadState& p) { p.stickY = -kPadDeadZone - 1; }), BTN_UP);
+        CHECK_EQ(press([](PadState& p) { p.stickX = 32767; p.stickY = -32768; }), BTN_RIGHT | BTN_UP);          // full travel, diagonal
+        // stick and D-pad together add up; buttons are independent of the stick
+        CHECK_EQ(press([](PadState& p) { p.up = true; p.stickX = 30000; p.east = true; p.south = true; }), BTN_UP | BTN_RIGHT | BTN_A | BTN_B);
+    }
     // ---- the file format ----
     stage("file format");
     {

@@ -6,6 +6,7 @@
 #include "shadow/shadow.h"
 #include "app/session.h"
 #include "app/movie.h"
+#include "app/gamepad.h"
 #include "game/zelda_ram.h"
 #include <SDL.h>
 #include <cstdio>
@@ -45,6 +46,35 @@ static void writeSave(Nes& nes, const std::string& path) {
     else std::fprintf(stderr, "Writing save file %s failed\n", path.c_str());
 }
 
+// The first connected controller SDL has a mapping for (a DualSense, DualShock 4, Xbox or Switch pad), or null.
+static SDL_GameController* openFirstPad() {
+    for (int i = 0; i < SDL_NumJoysticks(); i++) {
+        if (!SDL_IsGameController(i)) continue;
+        SDL_GameController* p = SDL_GameControllerOpen(i);
+        if (!p) continue;
+        const char* name = SDL_GameControllerName(p);
+        std::printf("Controller: %s\n", name ? name : "(unnamed)");
+        return p;
+    }
+    return nullptr;
+}
+
+static PadState readPad(SDL_GameController* pad) {
+    auto btn = [&](SDL_GameControllerButton x) { return SDL_GameControllerGetButton(pad, x) != 0; };
+    PadState p;
+    p.south = btn(SDL_CONTROLLER_BUTTON_A);
+    p.east  = btn(SDL_CONTROLLER_BUTTON_B);
+    p.back  = btn(SDL_CONTROLLER_BUTTON_BACK);
+    p.start = btn(SDL_CONTROLLER_BUTTON_START);
+    p.up    = btn(SDL_CONTROLLER_BUTTON_DPAD_UP);
+    p.down  = btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    p.left  = btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+    p.right = btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+    p.stickX = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+    p.stickY = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+    return p;
+}
+
 static uint8_t readInput(SDL_GameController* pad) {
     const Uint8* k = SDL_GetKeyboardState(nullptr);
     uint8_t b = 0;
@@ -57,24 +87,7 @@ static uint8_t readInput(SDL_GameController* pad) {
     if (k[SDL_SCANCODE_LEFT]  || k[SDL_SCANCODE_A])          b |= BTN_LEFT;
     if (k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_D])          b |= BTN_RIGHT;
 
-    if (pad) {
-        auto btn = [&](SDL_GameControllerButton x) { return SDL_GameControllerGetButton(pad, x) != 0; };
-        if (btn(SDL_CONTROLLER_BUTTON_B))          b |= BTN_A;       // east button  -> NES A
-        if (btn(SDL_CONTROLLER_BUTTON_A))          b |= BTN_B;       // south button -> NES B
-        if (btn(SDL_CONTROLLER_BUTTON_BACK))       b |= BTN_SELECT;
-        if (btn(SDL_CONTROLLER_BUTTON_START))      b |= BTN_START;
-        if (btn(SDL_CONTROLLER_BUTTON_DPAD_UP))    b |= BTN_UP;
-        if (btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN))  b |= BTN_DOWN;
-        if (btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT))  b |= BTN_LEFT;
-        if (btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) b |= BTN_RIGHT;
-        const int dead = 12000;
-        int ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
-        int ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-        if (ax < -dead) b |= BTN_LEFT;
-        if (ax > dead)  b |= BTN_RIGHT;
-        if (ay < -dead) b |= BTN_UP;
-        if (ay > dead)  b |= BTN_DOWN;
-    }
+    if (pad) b |= padButtons(readPad(pad));
     // Real pads can't press opposite directions at once; keyboards can, and Zelda doesn't like it.
     if ((b & BTN_LEFT) && (b & BTN_RIGHT)) b &= ~(BTN_LEFT | BTN_RIGHT);
     if ((b & BTN_UP) && (b & BTN_DOWN))    b &= ~(BTN_UP | BTN_DOWN);
@@ -185,9 +198,7 @@ int main(int argc, char** argv) {
     OverlayTexture overlayTex[kMaxOverlays];
     SDL_Texture* mistTex = nullptr; int mistTexW = 0, mistTexH = 0;      // the maze's mist: one window-sized layer, stretched smoothly over everything
 
-    SDL_GameController* pad = nullptr;
-    for (int i = 0; i < SDL_NumJoysticks() && !pad; i++)
-        if (SDL_IsGameController(i)) pad = SDL_GameControllerOpen(i);
+    SDL_GameController* pad = openFirstPad();
 
     const Uint64 freq = SDL_GetPerformanceFrequency();
     const double frameSeconds = 1.0 / 60.0988;
@@ -237,8 +248,16 @@ int main(int argc, char** argv) {
                     default: break;
                 }
                 if (cmd != Session::kCmdNone) { if (recording) movie.recordCommand(cmd); session.command(cmd); }
-            } else if (e.type == SDL_CONTROLLERDEVICEADDED && !pad) {
-                pad = SDL_GameControllerOpen(e.cdevice.which);
+            } else if (e.type == SDL_CONTROLLERDEVICEADDED) {
+                if (!pad) pad = openFirstPad();
+            } else if (e.type == SDL_CONTROLLERDEVICEREMOVED) {
+                // A pad that switched off or lost its Bluetooth link (a DualSense does this) must be let go, or the next
+                // connection would never be picked up; another connected pad takes over.
+                if (pad && !SDL_GameControllerGetAttached(pad)) {
+                    std::printf("Controller disconnected\n");
+                    SDL_GameControllerClose(pad);
+                    pad = openFirstPad();
+                }
             }
         }
 

@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 123**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
+Current version: **milestone 124**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -49,7 +49,7 @@ The game saves next to the ROM as `<romname>.sav` (and `<romname>.fog` for the e
 | A / B | X / Z |
 | Start / Select | Enter / Tab (or Right Shift, Backspace) |
 
-Game controllers work too (south button = B, east button = A).
+Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock 4, Xbox and Switch pads as well): Cross / south button = B, Circle / east button = A, Create (Back) = Select, Options (Start) = Start, D-pad or left stick = the cross. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
 
 | Key | Function |
 |-----|----------|
