@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 124**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
+Current version: **milestone 125**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -49,7 +49,9 @@ The game saves next to the ROM as `<romname>.sav` (and `<romname>.fog` for the e
 | A / B | X / Z |
 | Start / Select | Enter / Tab (or Right Shift, Backspace) |
 
-Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock 4, Xbox and Switch pads as well): Cross / south button = B, Circle / east button = A, Create (Back) = Select, Options (Start) = Start, D-pad or left stick = the cross. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
+Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock 4, Xbox and Switch pads as well): Cross / south button = A (sword), Circle / east button = B (item), Create (Back) = Select, Options (Start) = Start, D-pad or left stick = the cross, **L1 / R1 = zoom - / +**. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
+
+**Select while playing** switches the B item to the next one you own (no need to open the inventory; with the inventory open, Select still asks SAVE AND QUIT). On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down move the cursor and A chooses (Select / Start still work).
 
 | Key | Function |
 |-----|----------|

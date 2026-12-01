@@ -70,12 +70,14 @@ static PadState readPad(SDL_GameController* pad) {
     p.down  = btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
     p.left  = btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
     p.right = btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+    p.l1 = btn(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    p.r1 = btn(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
     p.stickX = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
     p.stickY = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
     return p;
 }
 
-static uint8_t readInput(SDL_GameController* pad) {
+static uint8_t readInput(const PadState* pad) {
     const Uint8* k = SDL_GetKeyboardState(nullptr);
     uint8_t b = 0;
     if (k[SDL_SCANCODE_X])                                   b |= BTN_A;
@@ -87,7 +89,7 @@ static uint8_t readInput(SDL_GameController* pad) {
     if (k[SDL_SCANCODE_LEFT]  || k[SDL_SCANCODE_A])          b |= BTN_LEFT;
     if (k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_D])          b |= BTN_RIGHT;
 
-    if (pad) b |= padButtons(readPad(pad));
+    if (pad) b |= padButtons(*pad);
     // Real pads can't press opposite directions at once; keyboards can, and Zelda doesn't like it.
     if ((b & BTN_LEFT) && (b & BTN_RIGHT)) b &= ~(BTN_LEFT | BTN_RIGHT);
     if ((b & BTN_UP) && (b & BTN_DOWN))    b &= ~(BTN_UP | BTN_DOWN);
@@ -199,6 +201,7 @@ int main(int argc, char** argv) {
     SDL_Texture* mistTex = nullptr; int mistTexW = 0, mistTexH = 0;      // the maze's mist: one window-sized layer, stretched smoothly over everything
 
     SDL_GameController* pad = openFirstPad();
+    PadState padBefore;
 
     const Uint64 freq = SDL_GetPerformanceFrequency();
     const double frameSeconds = 1.0 / 60.0988;
@@ -264,7 +267,13 @@ int main(int argc, char** argv) {
         // While Link glides across a screen border the game stays paused (the compositor draws the glide).
         // SAVE AND QUIT: SELECT while the inventory is open fades the picture to black (the game stays paused), saves, and the
         // title/file select then fades in again. SELECT is not passed to the game in the menu.
-        const uint8_t input = readInput(pad);
+        PadState padNow;
+        if (pad) padNow = readPad(pad);
+        const PadState padDown = padPressed(padBefore, padNow);          // L1 / R1: zoom - / + (recorded in a movie like the keys)
+        padBefore = padNow;
+        for (const Session::Command c : {padDown.l1 ? Session::kCmdZoomOut : Session::kCmdNone, padDown.r1 ? Session::kCmdZoomIn : Session::kCmdNone})
+            if (c != Session::kCmdNone) { if (recording) movie.recordCommand(c); session.command(c); }
+        const uint8_t input = readInput(pad ? &padNow : nullptr);
         // The compositor decides the canvas size (it depends on the view mode and the window's shape).
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(ren, &ow, &oh);

@@ -62,6 +62,8 @@ constexpr uint16_t kRoomItemId = 0xAB;              // the room item's id (ObjDi
 constexpr int kItemHeartContainer = 0x1A;           // (ItemIdToSlot: id $1A -> slot $18 = HeartValues)
 constexpr uint16_t kCaveFlags = 0x413, kCaveItemIds = 0x422;   // cave wares: shown when CaveFlags bit 2 is set; ids & $3F ($3F = none) at x $58/$78/$98, y $98 (DrawCaveItems, Z_01.asm 395)
 constexpr int kItemFairy = 0x23;                    // Item_ObjItemId (= ObjState of an item object) of a fairy
+constexpr uint16_t kItems = 0x657, kBow = 0x65A, kPotion = 0x65E;   // Items block (slot n at kItems + n: 1 bombs, 2 arrow, 3 bow, 4 candle, 7 potion, $0F letter, $1D/$1E boomerangs); the B item slots are 0-8 (SelectedItemSlot)
+constexpr uint16_t kIsSaveSlotActive = 0x633;       // IsSaveSlotActive: 5 bytes, the file select's 3 slots + REGISTER + ELIMINATE (1 = can be chosen)
 constexpr uint16_t kInvCandle = 0x65B;   // 0 none, 1 blue candle, 2 red candle
 constexpr uint16_t kQuestNumbers = 0x62D;   // QuestNumbers: one byte per save slot (0 first quest, 1 second)
 constexpr uint16_t kNames = 0x638, kWorldFlags = 0x67F;

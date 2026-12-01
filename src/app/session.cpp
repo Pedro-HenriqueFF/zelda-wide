@@ -1,5 +1,6 @@
 // See session.h.
 #include "app/session.h"
+#include "app/menu_input.h"
 #include "util/perf.h"
 #include "game/zelda_ram.h"
 #include <algorithm>
@@ -67,7 +68,15 @@ void Session::stepFrame(uint8_t rawInput) {
         if (saveFade == 0 && wide.saveConfirmInput(nes, pressed)) { saveFade = 1; say("Saving the game...\n"); }
         input &= (uint8_t)~BTN_SELECT;
         if (wide.saveConfirm || saveFade > 0) input = 0;
-    } else wide.saveConfirm = false;
+    } else {
+        wide.saveConfirm = false;
+        // SELECT while playing = the next B item (the game itself ignores it there); the menus take the cross and A.
+        if ((pressed & BTN_SELECT) && nes.ram[zelda::kGameMode] == zelda::kModePlay && nes.ram[zelda::kMenuState] == 0 && saveFade == 0) {
+            menuinput::cycleBItem(nes);
+            input &= (uint8_t)~BTN_SELECT;
+        }
+        input = menuinput::menuButtons(nes, input, pressed);
+    }
     const auto pEmu = perf::now();
     if (saveFade > 0 && saveFade < kFadeFrames) {
         saveFade++;

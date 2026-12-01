@@ -7,6 +7,7 @@
 #include "../common/test_wide_common.h"
 #include "app/movie.h"
 #include "app/gamepad.h"
+#include "app/menu_input.h"
 #include "app/replay.h"
 #include "app/session.h"
 #include "util/bmp.h"
@@ -58,8 +59,8 @@ int main() {
     {
         auto press = [](auto set) { PadState p; set(p); return padButtons(p); };
         CHECK_EQ(padButtons(PadState{}), 0);
-        CHECK_EQ(press([](PadState& p) { p.east = true; }),  BTN_A);        // Circle = the sword
-        CHECK_EQ(press([](PadState& p) { p.south = true; }), BTN_B);        // Cross = the item
+        CHECK_EQ(press([](PadState& p) { p.south = true; }), BTN_A);        // Cross = A (the sword)
+        CHECK_EQ(press([](PadState& p) { p.east = true; }),  BTN_B);        // Circle = B (the item)
         CHECK_EQ(press([](PadState& p) { p.back = true; }),  BTN_SELECT);   // Create
         CHECK_EQ(press([](PadState& p) { p.start = true; }), BTN_START);    // Options
         CHECK_EQ(press([](PadState& p) { p.up = true; }),    BTN_UP);
@@ -75,6 +76,86 @@ int main() {
         CHECK_EQ(press([](PadState& p) { p.stickX = 32767; p.stickY = -32768; }), BTN_RIGHT | BTN_UP);          // full travel, diagonal
         // stick and D-pad together add up; buttons are independent of the stick
         CHECK_EQ(press([](PadState& p) { p.up = true; p.stickX = 30000; p.east = true; p.south = true; }), BTN_UP | BTN_RIGHT | BTN_A | BTN_B);
+        // the shoulders are not NES buttons; they count once per press
+        CHECK_EQ(press([](PadState& p) { p.l1 = true; p.r1 = true; }), 0);
+        { PadState up, l, r, both; l.l1 = true; r.r1 = true; both.l1 = both.r1 = true;
+          CHECK(padPressed(up, l).l1 && !padPressed(up, l).r1); CHECK(padPressed(up, r).r1 && !padPressed(up, r).l1);
+          CHECK(!padPressed(l, l).l1);                                                    // held: no new press
+          CHECK(padPressed(l, both).r1 && !padPressed(l, both).l1);                       // r1 added while l1 is held
+          CHECK(!padPressed(both, up).l1 && !padPressed(both, up).r1); }                  // released: nothing
+
+    }
+    // ---- SELECT = next B item; the cross and A in the file select and the CONTINUE screen ----
+    stage("menu input");
+    {
+        auto ctx = std::make_unique<Ctx>(); if (!ctx->setup()) return 1;
+        Nes& nes = *ctx->nes;
+        auto clearItems = [&] { for (int i = 0; i < 0x20; i++) nes.ram[zelda::kItems + i] = 0; nes.ram[zelda::kSelectedItem] = 0; };
+        auto sel = [&] { return (int)nes.ram[zelda::kSelectedItem]; };
+        // cycleBItem: the game's rule (slots 0-8, bow skipped, arrow needs the bow, potion -> letter, boomerang pseudo-slot 0)
+        clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 4] = 1;         // bombs, candle
+        nes.ram[zelda::kSelectedItem] = 1;
+        CHECK(menuinput::cycleBItem(nes)); CHECK_EQ(sel(), 4);
+        CHECK(menuinput::cycleBItem(nes)); CHECK_EQ(sel(), 1);                                // wraps round
+        nes.ram[zelda::kItems + 3] = 1;                                                       // the bow slot is never chosen
+        CHECK(menuinput::cycleBItem(nes)); CHECK_EQ(sel(), 4);
+        nes.ram[zelda::kSelectedItem] = 1; nes.ram[zelda::kItems + 2] = 1; nes.ram[zelda::kBow] = 0;   // an arrow without the bow is skipped
+        menuinput::cycleBItem(nes); CHECK_EQ(sel(), 4);
+        nes.ram[zelda::kSelectedItem] = 1; nes.ram[zelda::kBow] = 1;                          // with the bow it is chosen
+        menuinput::cycleBItem(nes); CHECK_EQ(sel(), 2);
+        clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 0x1D] = 1;      // a boomerang makes slot 0 available
+        nes.ram[zelda::kSelectedItem] = 1; menuinput::cycleBItem(nes); CHECK_EQ(sel(), 0);
+        menuinput::cycleBItem(nes); CHECK_EQ(sel(), 1);
+        clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 0x0F] = 1;      // letter without potion: slot $0F, then on
+        nes.ram[zelda::kSelectedItem] = 1; menuinput::cycleBItem(nes); CHECK_EQ(sel(), 0x0F);
+        menuinput::cycleBItem(nes); CHECK_EQ(sel(), 1);
+        nes.ram[zelda::kItems + 7] = 1; nes.ram[zelda::kPotion] = 1; nes.ram[zelda::kSelectedItem] = 1;   // a potion: its own slot
+        menuinput::cycleBItem(nes); CHECK_EQ(sel(), 7);
+        clearItems(); nes.ram[zelda::kItems + 4] = 1; nes.ram[zelda::kSelectedItem] = 4;       // the only item: nothing changes
+        CHECK(!menuinput::cycleBItem(nes)); CHECK_EQ(sel(), 4);
+        clearItems(); nes.ram[zelda::kSelectedItem] = 6; menuinput::cycleBItem(nes); CHECK_EQ(sel(), 0);   // no items: slot 0
+        nes.ram[zelda::kSelectedItem] = 0x0F; nes.ram[zelda::kItems + 1] = 1; menuinput::cycleBItem(nes); CHECK_EQ(sel(), 1);   // (a stray value never indexes out of range)
+
+        // the file select: DOWN = the game's SELECT, UP = the entry before, A = START
+        nes.ram[zelda::kIsUpdatingMode] = 1; nes.ram[zelda::kGameMode] = zelda::kModeFileSelect; nes.ram[zelda::kGameSubmode] = 0;
+        for (int i = 0; i < 5; i++) nes.ram[zelda::kIsSaveSlotActive + i] = 1;
+        nes.ram[zelda::kCurSaveSlot] = 2;
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_DOWN, BTN_DOWN), BTN_DOWN | BTN_SELECT);
+        CHECK_EQ(nes.ram[zelda::kCurSaveSlot], 2);                                           // (the game moves it)
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_UP, BTN_UP), BTN_UP | BTN_SELECT);
+        CHECK_EQ(nes.ram[zelda::kCurSaveSlot], 0);                                           // the game's +1 lands on entry 1
+        nes.ram[zelda::kCurSaveSlot] = 0; nes.ram[zelda::kIsSaveSlotActive + 4] = 0;         // wraps round past entry 4 (cannot be chosen): the target is 3
+        menuinput::menuButtons(nes, BTN_UP, BTN_UP); CHECK_EQ(nes.ram[zelda::kCurSaveSlot], 2);   // (cursor put on 2, the game's +1 lands on 3)
+        nes.ram[zelda::kCurSaveSlot] = 1; nes.ram[zelda::kIsSaveSlotActive + 0] = 0;         // entries 0 and 4 cannot be chosen: UP from 1 skips them to 3
+        menuinput::menuButtons(nes, BTN_UP, BTN_UP); CHECK_EQ(nes.ram[zelda::kCurSaveSlot], 2);
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A | BTN_START);
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, 0), BTN_A);                              // held, not pressed: nothing
+        nes.ram[zelda::kGameSubmode] = 1;                                                    // not the menu any more (loading)
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A);
+        nes.ram[zelda::kGameSubmode] = 0; nes.ram[zelda::kIsUpdatingMode] = 0;               // still being set up
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A);
+        nes.ram[zelda::kIsUpdatingMode] = 1; nes.ram[zelda::kGameMode] = 0x0F;               // elimination: never remapped (A would delete a file)
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A);
+
+        // CONTINUE / SAVE / RETRY: the selection is the submode
+        nes.ram[zelda::kGameMode] = zelda::kModeContinue; nes.ram[zelda::kGameSubmode] = 0;
+        menuinput::menuButtons(nes, BTN_DOWN, BTN_DOWN); CHECK_EQ(nes.ram[zelda::kGameSubmode], 1);
+        menuinput::menuButtons(nes, BTN_DOWN, BTN_DOWN); menuinput::menuButtons(nes, BTN_DOWN, BTN_DOWN); CHECK_EQ(nes.ram[zelda::kGameSubmode], 0);
+        menuinput::menuButtons(nes, BTN_UP, BTN_UP); CHECK_EQ(nes.ram[zelda::kGameSubmode], 2);
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A | BTN_START);
+        nes.ram[zelda::kGameSubmode] = 0x81;                                                 // already chosen (flashing): the cross does nothing
+        menuinput::menuButtons(nes, BTN_DOWN, BTN_DOWN); CHECK_EQ(nes.ram[zelda::kGameSubmode], 0x81);
+        CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A);
+
+        // through Session::stepFrame: SELECT while playing cycles; in the open inventory it does not
+        { auto shadows = std::make_unique<ShadowSet>(); Session sess(nes, ctx->ws, *shadows); sess.quiet = true;
+          clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 4] = 1; nes.ram[zelda::kSelectedItem] = 1;
+          ctx->setState(zelda::kModePlay, 0x77); nes.ram[zelda::kMenuState] = 0; nes.ram[zelda::kSelectedItem] = 1;
+          sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 4);
+          sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 4);                                    // held: one press, one step
+          sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 1);
+          nes.ram[zelda::kMenuState] = 8; sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 1);    // (the open inventory: SAVE AND QUIT's key)
+          nes.ram[zelda::kMenuState] = 3; sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 1); }   // (the inventory sliding open: no change either)
     }
     // ---- the file format ----
     stage("file format");
