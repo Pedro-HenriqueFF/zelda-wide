@@ -121,7 +121,7 @@ public:
     bool dumpEdges(const char* path);
     bool dumpSquares(const char* txtPath, const char* bmpPath);                 // (Delete key) the game's squares as a labelled picture and as text
     const OverworldMap& overworldMap() const { return map; }                    // (tests)
-    void setDiscoveredForTest(int slot, int room, bool on) { if (on) fogBits[slot][room >> 3] |= (uint8_t)(1 << (room & 7)); else fogBits[slot][room >> 3] &= (uint8_t)~(1 << (room & 7)); }
+    void setDiscoveredForTest(int slot, int room, bool on) { if (slot < 0 || slot > 2 || room < 0 || room > 127) return; if (on) fogBits[slot][room >> 3] |= (uint8_t)(1 << (room & 7)); else fogBits[slot][room >> 3] &= (uint8_t)~(1 << (room & 7)); }
     std::vector<uint32_t> wSrcBuf;                                              // waterPass: the picture as it was
     std::vector<int16_t> wAxis;                                                 // waterPass scratch (mirror axis per pixel)
     std::vector<uint8_t> wObjSkip, wLinkMark;                                   // (more waterPass scratch: kept between frames so their memory is reused, not given back and asked for again)
@@ -233,7 +233,7 @@ public:
     std::unique_ptr<Nes> probeNes;                            // the probe's clone, made once
     bool probeLinkPoses(const Nes& nes);
     static void glideAnimStep(int& counter, int& frame);      // one game frame of Link's animation counter (DEC; at 0 flip and reload 6)
-    bool mazeFading() const { return mazePhase != 0; }                          // the mist closes, covers or lifts: the game waits (main.cpp)
+    bool mazeFading() const { return mazePhase != 0; }                          // the mist closes, covers or lifts: the game waits (Session::stepFrame)
     bool keepScroll(const Nes& nes) const;                                      // the scroll to the next screen stays the game's own (from a maze room into itself)
     bool mazeSeen(int slot, int room) const { return fogBits[slot][room >> 3] & (1 << (room & 7)); }   // on the map (a maze room: solved at least once)
     bool unfogging() const { return unfogRoom >= 0; }     // an unfogging animation is running

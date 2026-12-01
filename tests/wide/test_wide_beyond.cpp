@@ -25,7 +25,8 @@ void section35(Ctx& t) {
         CHECK(beyond::parse("legend W = 8E pal 2\nlegend X = D8 DA D9 DB pal 1\nbelow 75 rows 2\nW~..XXXXMMMMTTTT\n~~~~~~~~~~~~~~~~\n", f, err));
         const char* bad[] = {"legend Q = sq 38 pal 2\n", "legend Q = sq ZZ pal 2\n", "legend Q = sq 05 26 pal 2\n", "legend Q = sq pal 2\n", "frob\n", "legend ab = 26 pal 0\n", "legend Q = 26 27 pal 0\n", "legend Q = 26 pal 4\n", "legend Q = 1FF pal 0\n", "legend Q = 26\n",
                              "below 73 rows 1\n................\n", "below 75 rows 1\n.....\n", "below 75 rows 1\n????????????????\n", "below 75 rows 3\n................\n",
-                             "below 75 rows 21\n", "below 7C rows 1\n................\n"};
+                             "below 75 rows 21\n", "below 7C rows 1\n................\n",
+                             "legend Q = -1 pal 0\n", "legend Q = +5 pal 0\n", "legend Q = 0x pal 0\n", "legend Q = sq -1 pal 0\n"};      // (a sign is not part of a hex byte)
         for (const char* b : bad) { beyond::File g = f; std::string e; CHECK(!beyond::parse(b, g, e) && !e.empty() && g.rows == f.rows && g.legend.size() == f.legend.size()); }
         std::string e; beyond::File g; CHECK(!beyond::parse("# a\n\nlegend Q = 26 pal 9\n", g, e) && e.rfind("line 3:", 0) == 0);      // (the line number counts comments and blanks)
         const int want[8] = {11, 7, 7, 7, 7, 6, 6, 6};                                                                                         // (the built-in layout: the rooms below 74-7B, designed by the user)

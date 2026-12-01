@@ -8,6 +8,7 @@
 #include "app/movie.h"
 #include "app/replay.h"
 #include "app/session.h"
+#include "util/bmp.h"
 #include "shadow/shadow.h"
 #include "util/parallel.h"
 
@@ -201,6 +202,16 @@ int main() {
                 x.recordFrame((uint8_t)rnd(), 100 + (int)(rnd() % 9901), rnd() % 4 == 0 ? 100 + (int)(rnd() % 4000) : 0);
             }
             std::vector<FrameHash> h1, h2; CHECK(play(x, h1, err)); CHECK(play(x, h2, err)); CHECK_EQ(h1.size(), (size_t)frames); CHECK(compareHashes(h1, h2).same());
+        }
+        {   // the shared BMP writer: a 3 x 2 picture (rows padded to 4 bytes), top row first, and the ways it says no
+            const uint32_t px[6] = {0xFF0000, 0x00FF00, 0x0000FF, 0x112233, 0x445566, 0x778899};
+            CHECK(util::writeBmp24("movie_test.bmp", 3, 2, px));
+            std::ifstream f("movie_test.bmp", std::ios::binary); std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); f.close();
+            CHECK_EQ(b.size(), 54 + 2 * 12); CHECK(b[0] == 'B' && b[1] == 'M' && b[18] == 3 && b[22] == 2 && b[28] == 24);
+            CHECK(b[54] == 0x33 && b[55] == 0x22 && b[56] == 0x11);                                  // (the bottom row is stored first: pixel 3 = 0x112233 -> B G R = 33 22 11)
+            CHECK(b[54 + 12] == 0x00 && b[54 + 13] == 0x00 && b[54 + 14] == 0xFF);                   // (the top row second: pixel 0 = 0xFF0000 -> B G R = 00 00 FF)
+            std::remove("movie_test.bmp");
+            CHECK(!util::writeBmp24("movie_test.bmp", 0, 2, px) && !util::writeBmp24("movie_test.bmp", 3, 2, nullptr) && !util::writeBmp24("no_such_dir/x.bmp", 3, 2, px));
         }
         CHECK_EQ(Session::aspectMilli(1.7778), 1778); CHECK_EQ(Session::aspectMilli(0.0), 100); CHECK_EQ(Session::aspectMilli(99.0), 10000);
     }

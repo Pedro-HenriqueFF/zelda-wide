@@ -4,7 +4,7 @@
 
 | Folder | May include | What it is |
 |---|---|---|
-| `util/` | nothing | `parallel.h` (`par::forRange`, the thread pool), `perf.h` (`--perf` timers) |
+| `util/` | nothing | `parallel.h` (`par::forRange`, the thread pool), `perf.h` (`--perf` timers), `bmp.h` (24-bit BMP writer for the dumps) |
 | `core/` | util | the emulator: no knowledge of Zelda, no SDL |
 | `game/` | util | what is known about Zelda 1: RAM names, the overworld decoder, the world beyond the map |
 | `shadow/` | core, game, util | the neighbour screens that keep running (shadow games) |

@@ -376,7 +376,7 @@ void ShadowSet::update(Nes& real) {
     // A cave, stairs or a dungeon entrance: the screen Link stood on carries on as a shadow from the start of the walk in (RoomId may already be the cellar's). The game hides its
     // monsters from the picture of the walk on, so the shadow's are drawn instead (Widescreen::render).
     if (mode == kModeStairs && wasOverworldPlay && base >= 0 && !departed) { departed = true; capture(real, base); }
-    if (mode == kModeEnter && lastMode != kModeEnter && !handOffArmed) armHandOff(real);   // (a way back from a cave, stairs or a dungeon: the scroll's own entry is armed by main.cpp)
+    if (mode == kModeEnter && lastMode != kModeEnter && !handOffArmed) armHandOff(real);   // (a way back from a cave, stairs or a dungeon: the scroll's own entry is armed by Session::stepFrame after the scroll skip)
     lastMode = mode;
     if (bridgeHold > 0 && --bridgeHold == 0 && bridge) { dropBridge(); }
     const bool plain = mode == kModePlay && level == 0 && real.ram[kMenuState] == 0 && real.ram[kPaused] == 0;

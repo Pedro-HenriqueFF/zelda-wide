@@ -1,6 +1,7 @@
 // See replay.h.
 #include "app/replay.h"
 #include "app/session.h"
+#include "util/bmp.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -31,23 +32,8 @@ uint64_t hashGame(Nes& nes) {
 }
 
 bool writeBmp(const std::string& path, const Canvas& c) {
-    if (c.w <= 0 || c.h <= 0 || c.pixels.size() < (size_t)c.w * (size_t)c.h) return false;
-    const int rowBytes = (c.w * 3 + 3) & ~3;
-    const uint32_t size = 54 + (uint32_t)rowBytes * (uint32_t)c.h;
-    std::vector<uint8_t> b(size, 0);
-    auto w32 = [&](size_t o, uint32_t v) { for (int i = 0; i < 4; i++) b[o + i] = (uint8_t)(v >> (8 * i)); };
-    b[0] = 'B'; b[1] = 'M'; w32(2, size); w32(10, 54); w32(14, 40); w32(18, (uint32_t)c.w); w32(22, (uint32_t)c.h); b[26] = 1; b[28] = 24;
-    for (int y = 0; y < c.h; y++) {
-        uint8_t* row = &b[54 + (size_t)(c.h - 1 - y) * rowBytes];                       // (BMP rows run bottom to top)
-        for (int x = 0; x < c.w; x++) {
-            const uint32_t p = c.pixels[(size_t)y * c.w + x];
-            row[x * 3] = (uint8_t)p; row[x * 3 + 1] = (uint8_t)(p >> 8); row[x * 3 + 2] = (uint8_t)(p >> 16);
-        }
-    }
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f.write(reinterpret_cast<const char*>(b.data()), (std::streamsize)b.size());
-    return (bool)f;
+    if (c.pixels.size() < (size_t)std::max(c.w, 0) * (size_t)std::max(c.h, 0)) return false;
+    return util::writeBmp24(path.c_str(), c.w, c.h, c.pixels.data());
 }
 
 namespace {

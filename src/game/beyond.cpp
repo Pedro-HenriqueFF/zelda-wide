@@ -1,5 +1,6 @@
 #include "game/beyond.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <sstream>
@@ -67,6 +68,7 @@ std::string trim(const std::string& s) {
 }
 bool hexByte(const std::string& t, int& v) {
     if (t.empty() || t.size() > 2) return false;
+    for (char c : t) if (!std::isxdigit((unsigned char)c)) return false;      // (strtol would also take "-1" and "+5")
     char* end = nullptr; const long x = std::strtol(t.c_str(), &end, 16);
     if (*end) return false;
     v = (int)x; return true;

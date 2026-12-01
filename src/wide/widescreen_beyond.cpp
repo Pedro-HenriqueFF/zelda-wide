@@ -9,6 +9,7 @@
 #include "wide/widescreen_internal.h"
 #include "game/beyond.h"
 #include "game/zelda_ram.h"
+#include "util/bmp.h"
 
 using namespace zelda;
 using namespace wd;
@@ -161,17 +162,6 @@ const char* kGlyph[16][5] = {{"###", "# #", "# #", "# #", "###"}, {" # ", "## ",
                              {"###", "# #", "###", "# #", "###"}, {"###", "# #", "###", "  #", "###"}, {"###", "# #", "###", "# #", "# #"}, {"## ", "# #", "## ", "# #", "## "},
                              {"###", "#  ", "#  ", "#  ", "###"}, {"## ", "# #", "# #", "# #", "## "}, {"###", "#  ", "###", "#  ", "###"}, {"###", "#  ", "###", "#  ", "#  "}};
 
-bool writeBmp(const char* path, int w, int h, const std::vector<uint32_t>& px) {      // 24 bits, bottom-up
-    FILE* f = std::fopen(path, "wb"); if (!f) return false;
-    const int stride = (w * 3 + 3) & ~3, size = 54 + stride * h;
-    uint8_t hd[54] = {'B', 'M'};
-    auto put32 = [&](int o, uint32_t v) { for (int k = 0; k < 4; k++) hd[o + k] = (uint8_t)(v >> (8 * k)); };
-    put32(2, (uint32_t)size); put32(10, 54); put32(14, 40); put32(18, (uint32_t)w); put32(22, (uint32_t)h); hd[26] = 1; hd[28] = 24; put32(34, (uint32_t)(stride * h));
-    std::fwrite(hd, 1, 54, f);
-    std::vector<uint8_t> row((size_t)stride, 0);
-    for (int y = h - 1; y >= 0; y--) { for (int x = 0; x < w; x++) { const uint32_t c = px[(size_t)y * w + x]; row[x * 3] = (uint8_t)c; row[x * 3 + 1] = (uint8_t)(c >> 8); row[x * 3 + 2] = (uint8_t)(c >> 16); } std::fwrite(row.data(), 1, row.size(), f); }
-    std::fclose(f); return true;
-}
 }
 
 // A catalogue to design with: every square of the game's room layouts (00-37), drawn with the current palettes (four blocks: palettes 0-3), labelled with
@@ -203,5 +193,5 @@ bool Widescreen::dumpSquares(const char* txtPath, const char* bmpPath) {
         }
     }
     std::fclose(f);
-    return writeBmp(bmpPath, W, H, img);
+    return util::writeBmp24(bmpPath, W, H, img.data());
 }
