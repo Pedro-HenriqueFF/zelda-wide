@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 125**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
+Current version: **milestone 126**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -49,9 +49,23 @@ The game saves next to the ROM as `<romname>.sav` (and `<romname>.fog` for the e
 | A / B | X / Z |
 | Start / Select | Enter / Tab (or Right Shift, Backspace) |
 
-Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock 4, Xbox and Switch pads as well): Cross / south button = A (sword), Circle / east button = B (item), Create (Back) = Select, Options (Start) = Start, D-pad or left stick = the cross, **L1 / R1 = zoom - / +**. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
+Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock 4, Xbox and Switch pads as well):
 
-**Select while playing** switches the B item to the next one you own (no need to open the inventory; with the inventory open, Select still asks SAVE AND QUIT). On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down move the cursor and A chooses (Select / Start still work).
+| Pad (PS5 names) | Function |
+|-----------------|----------|
+| Cross or Square | A (sword) |
+| Circle or Triangle | B (item) |
+| Create / Options | Select (the game's pause) / Start |
+| D-pad or left stick | the cross |
+| L1 / R1 | zoom - / + (hold for continuous zoom) |
+| L2 / R2 | previous / next B item (keyboard: `Q` / `E`) |
+| Touchpad click | minimap style |
+| L3 + R3 (both stick clicks) | fullscreen |
+| Right stick, flicked up / right / down / left | fog / day-night and lights / cloud shadows / water effects |
+
+A DualSense also **rumbles when Link is hurt** and its **light follows his hearts** (green, yellow, red; calm blue outside the game); `--no-pad-effects` turns both off. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
+
+On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down move the cursor and A chooses (Select / Start still work). With the inventory open, Select asks SAVE AND QUIT.
 
 | Key | Function |
 |-----|----------|
@@ -59,7 +73,8 @@ Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock
 | `F2` | fog of war (off = reveal the map) |
 | `B` | how far the world beyond the map reaches (3 fade settings; default land 0.5 + sea 3.5 screens) |
 | `F3` | widescreen on/off |
-| `F4` / `+` / `-` | zoom |
+| `Q` / `E` | previous / next B item |
+| `F4` / `+` / `-` | zoom (hold `+` / `-` for continuous zoom) |
 | `F5` | reset the game |
 | `F6` | big/small caves and dungeons |
 | `F7` | HUD overlay on/off |
@@ -73,7 +88,7 @@ Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock
 | `Insert` | the NES's own sprite limits and slowdown on/off |
 | `` ` `` | fast-forward while held |
 
-More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--trace`, `--perf`, `--record`) are in [FEATURES.md](docs/FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--no-pad-effects`, `--trace`, `--perf`, `--record`) are in [FEATURES.md](docs/FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Input movies
 

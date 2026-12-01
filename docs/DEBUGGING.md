@@ -11,6 +11,7 @@ Everything the program can tell you about itself, and what to send with a bug re
 | `--verify` | on each screen change prints `[verify] screen $NN: x/y tiles differ from the game's live screen`: the ROM decoder against what the game laid out (a screen that differs a lot is shown as the game's own picture) |
 | `--record movie.zwm` | records the input of the run (see MOVIES.md) |
 | `--no-wide`, `--no-fog` | switch the widescreen / the fog off for comparison |
+| `--no-pad-effects` | no rumble and no light colour on the controller |
 
 Environment: `ZW_THREADS=n` limits the worker threads (1 = single thread, the easiest to reason about).
 

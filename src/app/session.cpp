@@ -54,6 +54,16 @@ void Session::command(Command c) {
         case kCmdZoomCycle:       wide.cycleZoom(); say("View height: %d px\n", wide.viewHeight); break;
         case kCmdZoomIn:          wide.adjustZoom(-16); break;   // smaller view = bigger picture
         case kCmdZoomOut:         wide.adjustZoom(+16); break;
+        case kCmdItemPrev: case kCmdItemNext:        // the B item, while playing (the open inventory has its own way)
+            if (nes.ram[zelda::kGameMode] == zelda::kModePlay && nes.ram[zelda::kMenuState] == 0 && saveFade == 0 && !wide.saveConfirm)
+                menuinput::cycleBItem(nes, c == kCmdItemNext ? 1 : -1);
+            break;
+        case kCmdWater: {                            // reflections and waves together: off if either is on
+            const bool on = !(wide.waterReflections || wide.waterWaves);
+            wide.waterReflections = wide.waterWaves = on;
+            say("Water effects: %s\n", on ? "on" : "off");
+            break;
+        }
         case kCmdWidescreen:      if (wide.available()) { wide.enabled = !wide.enabled; say("Widescreen: %s\n", wide.enabled ? "on" : "off"); } break;
         default: break;
     }
@@ -70,11 +80,6 @@ void Session::stepFrame(uint8_t rawInput) {
         if (wide.saveConfirm || saveFade > 0) input = 0;
     } else {
         wide.saveConfirm = false;
-        // SELECT while playing = the next B item (the game itself ignores it there); the menus take the cross and A.
-        if ((pressed & BTN_SELECT) && nes.ram[zelda::kGameMode] == zelda::kModePlay && nes.ram[zelda::kMenuState] == 0 && saveFade == 0) {
-            menuinput::cycleBItem(nes);
-            input &= (uint8_t)~BTN_SELECT;
-        }
         input = menuinput::menuButtons(nes, input, pressed);
     }
     const auto pEmu = perf::now();

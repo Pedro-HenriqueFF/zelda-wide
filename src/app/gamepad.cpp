@@ -1,10 +1,11 @@
 #include "app/gamepad.h"
 #include "core/nes.h"
+#include <cstdlib>
 
 uint8_t padButtons(const PadState& p) {
     uint8_t b = 0;
-    if (p.south) b |= BTN_A;
-    if (p.east)  b |= BTN_B;
+    if (p.south || p.west) b |= BTN_A;
+    if (p.east || p.north) b |= BTN_B;
     if (p.back)  b |= BTN_SELECT;
     if (p.start) b |= BTN_START;
     if (p.up || p.stickY < -kPadDeadZone)    b |= BTN_UP;
@@ -14,9 +15,34 @@ uint8_t padButtons(const PadState& p) {
     return b;
 }
 
+bool triggerHeld(bool wasDown, int axis) { return wasDown ? axis > kTriggerRelease : axis > kTriggerPress; }
+
 PadState padPressed(const PadState& before, const PadState& now) {
     PadState r;
     r.l1 = now.l1 && !before.l1;
     r.r1 = now.r1 && !before.r1;
+    r.l2 = now.l2 && !before.l2;
+    r.r2 = now.r2 && !before.r2;
+    r.touchpad = now.touchpad && !before.touchpad;
     return r;
+}
+
+bool padFullscreenChord(const PadState& before, const PadState& now) {
+    return now.l3 && now.r3 && !(before.l3 && before.r3);
+}
+
+Flick FlickDetector::update(int x, int y) {
+    const int ax = std::abs(x), ay = std::abs(y);
+    if (!armed) { if (ax < kFlickRelease && ay < kFlickRelease) armed = true; return Flick::None; }
+    if (ax < kFlickPress && ay < kFlickPress) return Flick::None;
+    armed = false;
+    if (ax >= ay) return x > 0 ? Flick::Right : Flick::Left;
+    return y > 0 ? Flick::Down : Flick::Up;
+}
+
+bool HoldRepeat::update(bool down) {
+    if (!down) { held = 0; return false; }
+    const int n = held++;
+    if (n == 0) return true;
+    return n >= kDelay && (n - kDelay) % kEvery == 0;
 }

@@ -1,23 +1,53 @@
 // Game-controller input without SDL: main.cpp fills a PadState from the SDL_GameController, the tests fill it by hand.
 // SDL names buttons by position, so one layout fits a DualSense (PS5), a DualShock 4, Xbox and Switch pads:
-//   south button (Cross)  = NES A (the sword)       east button (Circle) = NES B (the item)
-//   Back (Create / Share) = SELECT (also: save)     Start (Options)      = START
-//   D-pad and left stick  = the cross.          L1 / R1 (shoulders) = zoom - / + (main.cpp, once per press).
+//   south (Cross) and west (Square)    = NES A (the sword)       east (Circle) and north (Triangle) = NES B (the item)
+//   Back (Create / Share) = SELECT (the game's pause)             Start (Options)                    = START
+//   D-pad and left stick  = the cross
+//   L1 / R1 = zoom - / + (continuous while held)                  L2 / R2 = previous / next B item
+//   touchpad click = minimap style                                L3 + R3 (both stick clicks) = fullscreen
+//   right stick, flicked up / right / down / left = fog / day-night and lights / cloud shadows / water effects
+// The shoulder, trigger, touchpad and stick actions are front-end commands (main.cpp); only the NES buttons go through padButtons.
 #pragma once
 #include <cstdint>
 
 struct PadState {
-    bool south = false, east = false, back = false, start = false;
+    bool south = false, east = false, west = false, north = false, back = false, start = false;
     bool up = false, down = false, left = false, right = false;      // the D-pad
-    bool l1 = false, r1 = false;                                     // the shoulder buttons
+    bool l1 = false, r1 = false, l2 = false, r2 = false;             // shoulders; triggers past their threshold (see triggerHeld)
+    bool l3 = false, r3 = false, touchpad = false;                   // stick clicks, DualSense touchpad click
     int16_t stickX = 0, stickY = 0;                                  // left stick, -32768..32767 (y grows downwards)
+    int16_t rightX = 0, rightY = 0;                                  // right stick
 };
 
-constexpr int kPadDeadZone = 12000;    // about 37% of the stick's travel
+constexpr int kPadDeadZone = 12000;      // left stick: about 37% of the travel
+constexpr int kTriggerPress = 16000, kTriggerRelease = 8000;      // a trigger (0..32767) counts as pressed past the first, released below the second
+constexpr int kFlickPress = 24000, kFlickRelease = 8000;          // right stick: a flick is a push past about 73%; it re-arms near the centre
 
 // The NES buttons (BTN_* of core/nes.h) the pad presses. Opposite directions are NOT cancelled here (the caller does it for
 // the keyboard and the pad together).
 uint8_t padButtons(const PadState& p);
 
-// The buttons that are down in `now` and were not in `before` (the shoulders, the NES buttons are not looked at): what a frame's press is.
+// A trigger axis with hysteresis: pressed past kTriggerPress, stays pressed until it falls below kTriggerRelease.
+bool triggerHeld(bool wasDown, int axis);
+
+// The buttons that are down in `now` and were not in `before` (only the front-end ones: shoulders, triggers, touchpad).
 PadState padPressed(const PadState& before, const PadState& now);
+
+// Both stick clicks went down together (fullscreen).
+bool padFullscreenChord(const PadState& before, const PadState& now);
+
+// The right stick as four one-shot switches: the direction of a flick (the larger axis past kFlickPress) once, then nothing until
+// the stick is back near the centre.
+enum class Flick { None, Up, Down, Left, Right };
+struct FlickDetector {
+    bool armed = true;
+    Flick update(int x, int y);
+};
+
+// Key / button held -> one action when it goes down, then after a delay a steady repeat (the zoom). update() is called once a
+// frame with "is it down" and says whether to act this frame.
+struct HoldRepeat {
+    static constexpr int kDelay = 12, kEvery = 2;       // frames before the repeat starts, then one action every kEvery frames
+    int held = 0;
+    bool update(bool down);
+};

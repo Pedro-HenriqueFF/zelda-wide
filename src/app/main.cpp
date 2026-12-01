@@ -7,6 +7,7 @@
 #include "app/session.h"
 #include "app/movie.h"
 #include "app/gamepad.h"
+#include "app/pad_feedback.h"
 #include "game/zelda_ram.h"
 #include <SDL.h>
 #include <cstdio>
@@ -59,11 +60,14 @@ static SDL_GameController* openFirstPad() {
     return nullptr;
 }
 
-static PadState readPad(SDL_GameController* pad) {
+static PadState readPad(SDL_GameController* pad, const PadState& before) {
     auto btn = [&](SDL_GameControllerButton x) { return SDL_GameControllerGetButton(pad, x) != 0; };
+    auto axis = [&](SDL_GameControllerAxis a) { return (int)SDL_GameControllerGetAxis(pad, a); };
     PadState p;
     p.south = btn(SDL_CONTROLLER_BUTTON_A);
     p.east  = btn(SDL_CONTROLLER_BUTTON_B);
+    p.west  = btn(SDL_CONTROLLER_BUTTON_X);
+    p.north = btn(SDL_CONTROLLER_BUTTON_Y);
     p.back  = btn(SDL_CONTROLLER_BUTTON_BACK);
     p.start = btn(SDL_CONTROLLER_BUTTON_START);
     p.up    = btn(SDL_CONTROLLER_BUTTON_DPAD_UP);
@@ -72,8 +76,17 @@ static PadState readPad(SDL_GameController* pad) {
     p.right = btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
     p.l1 = btn(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
     p.r1 = btn(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
-    p.stickX = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
-    p.stickY = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+    p.l2 = triggerHeld(before.l2, axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT));
+    p.r2 = triggerHeld(before.r2, axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT));
+    p.l3 = btn(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+    p.r3 = btn(SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    p.touchpad = btn(SDL_CONTROLLER_BUTTON_TOUCHPAD);              // (DualSense / DualShock 4; other pads report false)
+#endif
+    p.stickX = (int16_t)axis(SDL_CONTROLLER_AXIS_LEFTX);
+    p.stickY = (int16_t)axis(SDL_CONTROLLER_AXIS_LEFTY);
+    p.rightX = (int16_t)axis(SDL_CONTROLLER_AXIS_RIGHTX);
+    p.rightY = (int16_t)axis(SDL_CONTROLLER_AXIS_RIGHTY);
     return p;
 }
 
@@ -98,11 +111,12 @@ static uint8_t readInput(const PadState* pad) {
 
 int main(int argc, char** argv) {
     std::string romPath, recordPath;
-    bool optNoWide = false, optNoFog = false, optVerify = false, optTrace = false;
+    bool optNoWide = false, optNoFog = false, optNoPadEffects = false, optVerify = false, optTrace = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--no-wide") optNoWide = true;
         else if (a == "--no-fog") optNoFog = true;
+        else if (a == "--no-pad-effects") optNoPadEffects = true;
         else if (a == "--verify") optVerify = true;
         else if (a == "--trace") optTrace = true;
         else if (a == "--perf") perf::enabled = true;
@@ -110,7 +124,7 @@ int main(int argc, char** argv) {
         else romPath = a;
     }
     if (romPath.empty()) {
-        std::fprintf(stderr, "Usage: %s [--no-wide] [--no-fog] [--verify] [--trace] [--perf] [--record movie.zwm] <path-to-zelda.nes>\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s [--no-wide] [--no-fog] [--no-pad-effects] [--verify] [--trace] [--perf] [--record movie.zwm] <path-to-zelda.nes>\n", argv[0]);
         return 1;
     }
     const std::string savePath = savePathFor(romPath);
@@ -201,7 +215,15 @@ int main(int argc, char** argv) {
     SDL_Texture* mistTex = nullptr; int mistTexW = 0, mistTexH = 0;      // the maze's mist: one window-sized layer, stretched smoothly over everything
 
     SDL_GameController* pad = openFirstPad();
+    SDL_GameController* padLit = nullptr;                      // the pad whose light was last set
     PadState padBefore;
+    HoldRepeat zoomOutRepeat, zoomInRepeat;                    // + / - and L1 / R1 zoom steadily while held
+    FlickDetector rightFlick;
+    PadFeedbackTracker feedback;
+    auto toggleFullscreen = [&] {
+        const bool full = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+        SDL_SetWindowFullscreen(win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    };
 
     const Uint64 freq = SDL_GetPerformanceFrequency();
     const double frameSeconds = 1.0 / 60.0988;
@@ -237,17 +259,13 @@ int main(int argc, char** argv) {
                     case SDL_SCANCODE_F9: cmd = Session::kCmdCaveBox; break;
                     case SDL_SCANCODE_F4: cmd = Session::kCmdZoomCycle; break;
                     case SDL_SCANCODE_F3: cmd = Session::kCmdWidescreen; break;
-                    case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS:  cmd = Session::kCmdZoomIn; break;
-                    case SDL_SCANCODE_MINUS:  case SDL_SCANCODE_KP_MINUS: cmd = Session::kCmdZoomOut; break;
+                    case SDL_SCANCODE_Q: cmd = Session::kCmdItemPrev; break;       // (+ / - zoom while held: polled below)
+                    case SDL_SCANCODE_E: cmd = Session::kCmdItemNext; break;
                     case SDL_SCANCODE_PAGEUP: if (shadows.dump("shadow_debug.txt")) std::printf("shadow_debug.txt written: %s\n", shadows.summary().c_str()); break;
                     case SDL_SCANCODE_HOME:   wide.dumpWaterDebug("water_debug.txt"); std::printf("water_debug.txt written\n"); break;
                     case SDL_SCANCODE_DELETE: { std::ofstream bl("beyond_builtin.txt"); bl << beyond::builtinText(); }
                               std::printf(wide.dumpEdges("edge_dump.txt") && wide.dumpSquares("squares.txt", "squares_sheet.bmp") ? "edge_dump.txt, squares.txt, squares_sheet.bmp and beyond_builtin.txt written\n" : "dumps: not available now\n"); break;
-                    case SDL_SCANCODE_F11: {
-                        bool full = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
-                        SDL_SetWindowFullscreen(win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-                        break;
-                    }
+                    case SDL_SCANCODE_F11: toggleFullscreen(); break;
                     default: break;
                 }
                 if (cmd != Session::kCmdNone) { if (recording) movie.recordCommand(cmd); session.command(cmd); }
@@ -268,11 +286,25 @@ int main(int argc, char** argv) {
         // SAVE AND QUIT: SELECT while the inventory is open fades the picture to black (the game stays paused), saves, and the
         // title/file select then fades in again. SELECT is not passed to the game in the menu.
         PadState padNow;
-        if (pad) padNow = readPad(pad);
-        const PadState padDown = padPressed(padBefore, padNow);          // L1 / R1: zoom - / + (recorded in a movie like the keys)
+        if (pad) padNow = readPad(pad, padBefore);
+        const PadState padDown = padPressed(padBefore, padNow);
+        const Uint8* keys = SDL_GetKeyboardState(nullptr);
+        Session::Command cmds[8]; int nCmds = 0;                  // the front-end commands this frame (recorded in a movie like the keys)
+        if (zoomOutRepeat.update(padNow.l1 || keys[SDL_SCANCODE_MINUS] || keys[SDL_SCANCODE_KP_MINUS])) cmds[nCmds++] = Session::kCmdZoomOut;
+        if (zoomInRepeat.update(padNow.r1 || keys[SDL_SCANCODE_EQUALS] || keys[SDL_SCANCODE_KP_PLUS])) cmds[nCmds++] = Session::kCmdZoomIn;
+        if (padDown.l2) cmds[nCmds++] = Session::kCmdItemPrev;
+        if (padDown.r2) cmds[nCmds++] = Session::kCmdItemNext;
+        if (padDown.touchpad) cmds[nCmds++] = Session::kCmdMinimap;
+        switch (rightFlick.update(padNow.rightX, padNow.rightY)) {
+            case Flick::Up:    cmds[nCmds++] = Session::kCmdFog; break;
+            case Flick::Right: cmds[nCmds++] = Session::kCmdLighting; break;
+            case Flick::Down:  cmds[nCmds++] = Session::kCmdClouds; break;
+            case Flick::Left:  cmds[nCmds++] = Session::kCmdWater; break;
+            case Flick::None:  break;
+        }
+        for (int i = 0; i < nCmds; i++) { if (recording) movie.recordCommand(cmds[i]); session.command(cmds[i]); }
+        if (padFullscreenChord(padBefore, padNow)) toggleFullscreen();
         padBefore = padNow;
-        for (const Session::Command c : {padDown.l1 ? Session::kCmdZoomOut : Session::kCmdNone, padDown.r1 ? Session::kCmdZoomIn : Session::kCmdNone})
-            if (c != Session::kCmdNone) { if (recording) movie.recordCommand(c); session.command(c); }
         const uint8_t input = readInput(pad ? &padNow : nullptr);
         // The compositor decides the canvas size (it depends on the view mode and the window's shape).
         int ow = 0, oh = 0;
@@ -280,6 +312,18 @@ int main(int argc, char** argv) {
         const int aspect = Session::aspectMilli(oh > 0 ? (double)ow / oh : 4.0 / 3.0);
         if (recording) movie.recordFrame(input, aspect, oh);
         session.stepFrame(input);
+        {   // rumble when Link is hurt, the light follows his hearts (nothing of it is recorded: it changes neither game nor picture)
+            const PadFeedback fb = feedback.update(nes);
+            if (pad != padLit) { padLit = pad; feedback.resendLight(); }
+            if (pad && !optNoPadEffects) {
+#if SDL_VERSION_ATLEAST(2, 0, 9)
+                if (fb.rumble) SDL_GameControllerRumble(pad, fb.low, fb.high, (Uint32)fb.ms);
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+                if (fb.setLed && SDL_GameControllerHasLED(pad)) SDL_GameControllerSetLED(pad, fb.r, fb.g, fb.b);
+#endif
+            }
+        }
 
         session.render(aspect, canvas);
         const auto pUpload = perf::now();
@@ -417,6 +461,9 @@ int main(int argc, char** argv) {
     }
     writeSave(nes, savePath);
     wide.saveFogIfDirty(fogPath);
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (pad && !optNoPadEffects && SDL_GameControllerHasLED(pad)) SDL_GameControllerSetLED(pad, 0, 64, 255);   // the light back to a calm blue
+#endif
     if (pad) SDL_GameControllerClose(pad);
     if (tex) SDL_DestroyTexture(tex);
     for (auto& ot : overlayTex) if (ot.tex) SDL_DestroyTexture(ot.tex);

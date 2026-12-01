@@ -10,13 +10,13 @@ constexpr int kFileEntries = 5;                                    // 3 save slo
 constexpr int kContinueEntries = 3;                                // CONTINUE, SAVE, RETRY
 }
 
-bool cycleBItem(Nes& nes) {
+bool cycleBItem(Nes& nes, int dir) {
     auto& ram = nes.ram;
     const uint8_t was = ram[zelda::kSelectedItem];
     int y = was < kBItemSlots ? was : kPotionSlot;                 // (the letter is drawn in the potion's place)
     int found = 0;                                                 // no item at all: slot 0, as the game does
     for (int n = 0; n <= kBItemSlots; n++) {                       // the game checks 10 steps
-        y = (y + 1) % kBItemSlots;
+        y = (y + (dir < 0 ? kBItemSlots - 1 : 1)) % kBItemSlots;
         if (y == 0) { if (ram[zelda::kItems + kBoomerangItem] || ram[zelda::kItems + kMagicBoomerangItem]) { found = 0; break; } continue; }
         if (y == kBowSlot) continue;                               // the bow itself cannot be selected
         if (ram[zelda::kItems + y]) { if (y == kArrowSlot && !ram[zelda::kBow]) continue; found = y; break; }

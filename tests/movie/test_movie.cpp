@@ -8,6 +8,7 @@
 #include "app/movie.h"
 #include "app/gamepad.h"
 #include "app/menu_input.h"
+#include "app/pad_feedback.h"
 #include "app/replay.h"
 #include "app/session.h"
 #include "util/bmp.h"
@@ -76,13 +77,46 @@ int main() {
         CHECK_EQ(press([](PadState& p) { p.stickX = 32767; p.stickY = -32768; }), BTN_RIGHT | BTN_UP);          // full travel, diagonal
         // stick and D-pad together add up; buttons are independent of the stick
         CHECK_EQ(press([](PadState& p) { p.up = true; p.stickX = 30000; p.east = true; p.south = true; }), BTN_UP | BTN_RIGHT | BTN_A | BTN_B);
-        // the shoulders are not NES buttons; they count once per press
+        CHECK_EQ(press([](PadState& p) { p.west = true; }),  BTN_A);        // Square = A too
+        CHECK_EQ(press([](PadState& p) { p.north = true; }), BTN_B);        // Triangle = B too
+        CHECK_EQ(press([](PadState& p) { p.west = true; p.north = true; }), BTN_A | BTN_B);
+        // triggers with hysteresis: pressed past 16000, held until below 8000
+        CHECK(!triggerHeld(false, kTriggerPress)); CHECK(triggerHeld(false, kTriggerPress + 1));
+        CHECK(triggerHeld(true, kTriggerRelease + 1)); CHECK(!triggerHeld(true, kTriggerRelease));
+        // the front-end actions are not NES buttons
+        CHECK_EQ(press([](PadState& p) { p.l2 = p.r2 = p.l3 = p.r3 = p.touchpad = true; p.rightX = 32767; p.rightY = -32768; }), 0);
         CHECK_EQ(press([](PadState& p) { p.l1 = true; p.r1 = true; }), 0);
         { PadState up, l, r, both; l.l1 = true; r.r1 = true; both.l1 = both.r1 = true;
           CHECK(padPressed(up, l).l1 && !padPressed(up, l).r1); CHECK(padPressed(up, r).r1 && !padPressed(up, r).l1);
           CHECK(!padPressed(l, l).l1);                                                    // held: no new press
           CHECK(padPressed(l, both).r1 && !padPressed(l, both).l1);                       // r1 added while l1 is held
           CHECK(!padPressed(both, up).l1 && !padPressed(both, up).r1); }                  // released: nothing
+        { PadState up, t; t.l2 = true; CHECK(padPressed(up, t).l2 && !padPressed(t, t).l2 && !padPressed(up, t).r2);
+          t = PadState{}; t.r2 = true; CHECK(padPressed(up, t).r2 && !padPressed(up, t).l2);
+          t = PadState{}; t.touchpad = true; CHECK(padPressed(up, t).touchpad && !padPressed(t, t).touchpad); }
+        // fullscreen: both stick clicks, once
+        { PadState up, one, both; one.l3 = true; both.l3 = both.r3 = true;
+          CHECK(!padFullscreenChord(up, one)); CHECK(padFullscreenChord(up, both)); CHECK(padFullscreenChord(one, both));
+          CHECK(!padFullscreenChord(both, both)); CHECK(!padFullscreenChord(both, one)); }
+        // the right stick: one flick per push, the larger axis wins, re-armed near the centre
+        { FlickDetector f;
+          CHECK(f.update(0, 0) == Flick::None); CHECK(f.update(kFlickPress - 1, 0) == Flick::None);        // not far enough
+          CHECK(f.update(0, -kFlickPress) == Flick::Up);
+          CHECK(f.update(0, -32768) == Flick::None);                                                        // still pushed: nothing more
+          CHECK(f.update(0, kFlickRelease + 1000) == Flick::None); CHECK(f.update(0, -kFlickPress) == Flick::None);   // not back at the centre yet
+          CHECK(f.update(100, 100) == Flick::None);
+          CHECK(f.update(0, kFlickPress) == Flick::Down); f.update(0, 0);
+          CHECK(f.update(-kFlickPress, 0) == Flick::Left); f.update(0, 0);
+          CHECK(f.update(kFlickPress, 0) == Flick::Right); f.update(0, 0);
+          CHECK(f.update(30000, -26000) == Flick::Right); f.update(0, 0);                                    // diagonal: the larger axis
+          CHECK(f.update(-26000, 30000) == Flick::Down); }
+        // holding a key / button: once at once, then after 12 frames every 2nd frame
+        { HoldRepeat h; std::string got;
+          for (int f = 0; f < 20; f++) got += h.update(true) ? '1' : '0';
+          CHECK(got == "10000000000010101010");
+          CHECK(!h.update(false)); CHECK(h.update(true));                                                   // released: starts over
+          HoldRepeat g; for (int f = 0; f < 5; f++) g.update(true); g.update(false);
+          CHECK(g.update(true)); }
 
     }
     // ---- SELECT = next B item; the cross and A in the file select and the CONTINUE screen ----
@@ -147,15 +181,61 @@ int main() {
         menuinput::menuButtons(nes, BTN_DOWN, BTN_DOWN); CHECK_EQ(nes.ram[zelda::kGameSubmode], 0x81);
         CHECK_EQ(menuinput::menuButtons(nes, BTN_A, BTN_A), BTN_A);
 
-        // through Session::stepFrame: SELECT while playing cycles; in the open inventory it does not
+        // backwards: the same rule, the other way round
+        clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 4] = 1; nes.ram[zelda::kItems + 0x1D] = 1;   // boomerang, bombs, candle
+        nes.ram[zelda::kSelectedItem] = 1; CHECK(menuinput::cycleBItem(nes, -1)); CHECK_EQ(sel(), 0);
+        menuinput::cycleBItem(nes, -1); CHECK_EQ(sel(), 4);                                   // wraps round the other way
+        nes.ram[zelda::kItems + 3] = 1; nes.ram[zelda::kItems + 2] = 1; nes.ram[zelda::kBow] = 1; nes.ram[zelda::kSelectedItem] = 4;
+        menuinput::cycleBItem(nes, -1); CHECK_EQ(sel(), 2);                                   // (the bow slot 3 is skipped)
+        menuinput::cycleBItem(nes, -1); CHECK_EQ(sel(), 1);
+        nes.ram[zelda::kSelectedItem] = 0x0F; menuinput::cycleBItem(nes, -1); CHECK_EQ(sel(), 4);   // a stray value never indexes out of range
+
+        // through Session::command: item cycling only while playing; the old SELECT does nothing of the kind
         { auto shadows = std::make_unique<ShadowSet>(); Session sess(nes, ctx->ws, *shadows); sess.quiet = true;
-          clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 4] = 1; nes.ram[zelda::kSelectedItem] = 1;
+          clearItems(); nes.ram[zelda::kItems + 1] = 1; nes.ram[zelda::kItems + 4] = 1;
           ctx->setState(zelda::kModePlay, 0x77); nes.ram[zelda::kMenuState] = 0; nes.ram[zelda::kSelectedItem] = 1;
-          sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 4);
-          sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 4);                                    // held: one press, one step
-          sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 1);
-          nes.ram[zelda::kMenuState] = 8; sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 1);    // (the open inventory: SAVE AND QUIT's key)
-          nes.ram[zelda::kMenuState] = 3; sess.stepFrame(0); sess.stepFrame(BTN_SELECT); CHECK_EQ(sel(), 1); }   // (the inventory sliding open: no change either)
+          sess.stepFrame(0); sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);
+          sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 1);
+          sess.command(Session::kCmdItemPrev); CHECK_EQ(sel(), 4);
+          sess.stepFrame(BTN_SELECT); sess.stepFrame(0); CHECK_EQ(sel(), 4);                   // SELECT is the game's pause now: no item change
+          nes.ram[zelda::kMenuState] = 8; sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);    // the open inventory
+          nes.ram[zelda::kMenuState] = 3; sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);    // the inventory sliding open
+          nes.ram[zelda::kMenuState] = 0; nes.ram[zelda::kGameMode] = zelda::kModeScroll; sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);   // not playing
+          // water: both effects together
+          ctx->ws.waterReflections = true; ctx->ws.waterWaves = false; sess.command(Session::kCmdWater);
+          CHECK(!ctx->ws.waterReflections && !ctx->ws.waterWaves);                             // either on -> both off
+          sess.command(Session::kCmdWater); CHECK(ctx->ws.waterReflections && ctx->ws.waterWaves); }
+
+        // the rumble and the light (pad_feedback): from the hearts in RAM
+        { auto setHearts = [&](int containers, int full, int partial, uint8_t mode) {
+              nes.ram[zelda::kHeartValues] = (uint8_t)(((containers - 1) << 4) | full); nes.ram[zelda::kHeartPartial] = (uint8_t)partial; nes.ram[zelda::kGameMode] = mode; };
+          setHearts(3, 2, 0xFF, zelda::kModePlay);
+          CHECK_EQ(healthUnits(nes), 765); CHECK_EQ(maxHealthUnits(nes), 765);
+          CHECK(heartsValid(zelda::kModePlay) && heartsValid(zelda::kModeScroll) && heartsValid(zelda::kModeCave) && heartsValid(zelda::kModeDeath));
+          CHECK(!heartsValid(zelda::kModeTitle) && !heartsValid(zelda::kModeFileSelect) && !heartsValid(zelda::kModeContinue) && !heartsValid(zelda::kModeEndLevel));
+          PadFeedbackTracker t;
+          PadFeedback f = t.update(nes);
+          CHECK(!f.rumble && f.setLed && f.g == 255 && f.r == 0 && f.b == 0);                  // full health: green
+          f = t.update(nes); CHECK(!f.setLed && !f.rumble);                                   // unchanged: nothing happens, the light is not rewritten
+          setHearts(3, 2, 0x7F, zelda::kModePlay);                                             // half a heart lost
+          f = t.update(nes); CHECK(f.rumble && f.low > 0 && f.ms > 0 && f.setLed);
+          const int small = f.low; const int smallMs = f.ms;
+          setHearts(3, 0, 0x7F, zelda::kModePlay);                                             // two hearts lost: harder and longer
+          f = t.update(nes); CHECK(f.rumble && f.low > small && f.ms > smallMs);
+          CHECK(f.setLed && f.r > f.g);                                                         // low health: reddish
+          setHearts(3, 1, 0xFF, zelda::kModePlay);                                             // healing: no rumble
+          f = t.update(nes); CHECK(!f.rumble);
+          setHearts(3, 0, 0, zelda::kModeDeath);                                               // death: full strength, long
+          f = t.update(nes); CHECK(f.rumble && f.low == 0xFFFF && f.ms >= 500 && f.r == 255 && f.g == 0);
+          setHearts(3, 2, 0xFF, zelda::kModeContinue);                                         // GAME OVER screen: calm light, hearts do not count
+          f = t.update(nes); CHECK(!f.rumble && f.setLed && f.b == 255 && f.r == 0);
+          setHearts(3, 2, 0xFF, zelda::kModePlay);                                             // a new game: hearts "jump" up, never a rumble
+          f = t.update(nes); CHECK(!f.rumble);
+          setHearts(3, 0, 0x10, zelda::kModeFileSelect); f = t.update(nes);                   // (not valid: prev forgotten)
+          setHearts(3, 0, 0x10, zelda::kModePlay); f = t.update(nes); CHECK(!f.rumble);       // entering play with less health than before: no rumble
+          t.resendLight(); f = t.update(nes); CHECK(f.setLed);                                 // a new pad gets the colour again
+          setHearts(1, 0, 0xFF, zelda::kModePlay); PadFeedbackTracker t2; t2.update(nes);      // one container at full: green; the max is read from the containers
+          CHECK_EQ(maxHealthUnits(nes), 255); }
     }
     // ---- the file format ----
     stage("file format");
