@@ -35,8 +35,8 @@ void Session::command(Command c) {
         case kCmdInteriorsBig:    wide.interiorsBig = !wide.interiorsBig; say("Caves and dungeons: %s\n", wide.interiorsBig ? "big picture" : "same view as the overworld"); break;
         case kCmdHudOverlay:      wide.hudOverlay = !wide.hudOverlay; say("HUD: %s\n", wide.hudOverlay ? "overlay in the corners" : "original bar on top"); break;
         case kCmdMinimap: {
-            wide.minimapStyle = (wide.minimapStyle + 1) % 3;
-            static const char* names[] = {"original (grey)", "discovered screens in blue", "scaled-down map"};
+            wide.minimapStyle = (wide.minimapStyle + 1) % 4;
+            static const char* names[] = {"original (grey)", "discovered screens in blue", "scaled-down map", "simplified geography"};
             say("Minimap: %s\n", names[wide.minimapStyle]);
             break;
         }
@@ -58,6 +58,8 @@ void Session::command(Command c) {
             if (nes.ram[zelda::kGameMode] == zelda::kModePlay && nes.ram[zelda::kMenuState] == 0 && saveFade == 0 && !wide.saveConfirm)
                 menuinput::cycleBItem(nes, c == kCmdItemNext ? 1 : -1);
             break;
+        case kCmdPeekOn:          wide.peekMap = true; break;       // hold: the whole map over the picture
+        case kCmdPeekOff:         wide.peekMap = false; break;
         case kCmdWater: {                            // reflections and waves together: off if either is on
             const bool on = !(wide.waterReflections || wide.waterWaves);
             wide.waterReflections = wide.waterWaves = on;

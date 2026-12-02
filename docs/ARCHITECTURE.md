@@ -45,8 +45,9 @@ How each feature works inside (where / how / keys / tests, one section each): [I
 ## `src/app/`
 - `session.*` one real frame as the front-end plays it, without SDL (input filter for SAVE AND QUIT, the game step with the scroll / menu skips and the glide, shadow games, the hotkey `Command`s, render)
 - `gamepad.*` the game-controller mapping (`PadState` -> NES buttons, dead zone; no SDL; main.cpp fills the `PadState`, opens/releases the pad on hot-plug)
-- `gamepad.*` also: trigger hysteresis, the right-stick flick detector, `HoldRepeat` (continuous zoom), the L3+R3 chord
+- `gamepad.*` also: trigger hysteresis, the right-stick flick detector, `HoldRepeat` (continuous zoom), the L3+R3 chord, `TapHold` (touchpad tap = minimap style, hold = peek)
 - `menu_input.*` B-item cycling (L2/R2, Q/E commands) and cross + A in the file select and the CONTINUE screen (no SDL)
+- `geomap.*` (in wide/) the terrain classes of the geography map and the squares / cells they make (no emulator); `widescreen_geomap.cpp` bakes every screen's squares from its tiles and draws the full-map peek
 - `pad_feedback.*` rumble when health drops and the light colour from the hearts, worked out from RAM (no SDL; main.cpp carries it out)
 - `movie.*` the input-movie file format (checked on loading, no SDL)
 - `replay.*` + `replay_main.cpp` (`zelda-wide-replay`) plays a movie headless and hashes game and picture per frame, writes picture dumps

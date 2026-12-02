@@ -8,7 +8,7 @@ namespace zelda {
 // HeartValues (high nibble containers - 1, low nibble full hearts - 1), HeartPartial, SaveSlotHearts (2 bytes per slot).
 constexpr uint16_t kUndergroundEntranceTile = 0x65, kUndergroundExitType = 0x5A, kCaveSourceRoomId = 0x526, kForceSwordShot = 0x529, kRoomHistory = 0x621, kInvClock = 0x66C,
                    kHeartValues = 0x66F, kHeartPartial = 0x670, kSaveSlotHearts = 0x650;
-constexpr uint16_t kCurLevel = 0x10, kIsUpdatingMode = 0x11, kGameMode = 0x12, kGameSubmode = 0x13, kCurSaveSlot = 0x16;
+constexpr uint16_t kCurLevel = 0x10, kIsUpdatingMode = 0x11, kGameMode = 0x12, kGameSubmode = 0x13, kCurSaveSlot = 0x16, kFrameCounter = 0x15;
 constexpr uint16_t kObjX = 0x70, kObjY = 0x84, kObjState = 0xAC, kMenuState = 0xE1, kPaused = 0xE0, kRoomId = 0xEB;   // objects: slot 0 = Link
 constexpr uint16_t kObjType = 0x34F;
 constexpr uint8_t kTypeFirstProjectile = 0x53, kTypeLastProjectile = 0x5C;   // monster shots, fireballs, wizzrobe magic, arrows, boomerang (UpdateObject_JumpTable, Z_07.asm 5405-5414); $5D+ are dummies, items, rocks, trees

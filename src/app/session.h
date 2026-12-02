@@ -14,7 +14,7 @@ public:
     enum Command : uint8_t {
         kCmdNone = 0, kCmdReset, kCmdFog, kCmdInteriorsBig, kCmdHudOverlay, kCmdMinimap, kCmdSave, kCmdLighting, kCmdSkipTime, kCmdLightning,
         kCmdShadows, kCmdFadeMode, kCmdWaterReflections, kCmdWaterWaves, kCmdNesLimits, kCmdClouds, kCmdCaveBox, kCmdZoomCycle, kCmdZoomIn,
-        kCmdZoomOut, kCmdWidescreen, kCmdItemPrev, kCmdItemNext, kCmdWater, kCmdCount
+        kCmdZoomOut, kCmdWidescreen, kCmdItemPrev, kCmdItemNext, kCmdWater, kCmdPeekOn, kCmdPeekOff, kCmdCount
     };
     static constexpr int kFadeFrames = 60;                    // frames of the fade to black before / from black after SAVE AND QUIT
 

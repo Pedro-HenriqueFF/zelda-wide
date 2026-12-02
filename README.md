@@ -10,13 +10,13 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 126**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
+Current version: **milestone 127**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
 - **Widescreen overworld** decoded straight from the ROM around the game's own picture, with a Link-centred camera, zoom and a glide between screens (Link keeps walking, legs and all).
 - **No black border:** mountains, trees and sea continue past the edge of the map and fade into the fog; the rooms below the map are hand-made (built in; an optional text file replaces them).
-- **Fog of war** and a minimap: unexplored screens fade into the fog, hidden secrets of explored screens are hinted at.
+- **Fog of war** and a minimap: unexplored screens fade into the fog, hidden secrets of explored screens are hinted at. The minimap has four styles (`F8`): the game's grey map, screens seen in blue, a scaled-down picture of each screen, and a **simplified geography** (water, mountains, forests, sand, graves, paths and cave / stair entrances as flat colours). Hold `M` (or the touchpad) to **peek at the whole explored map** in the overworld.
 - **Neighbour screens running** (on by default, `N` switches them off): monsters, fairies and items of the screens next to Link keep moving in the margins, glowing and glittering like on his own screen (every screen you can see, whatever the zoom). The overworld never stops: through scrolls, caves and stairs (and the walk into a dungeon), and what Link left (monsters, a dropped item, an armos that woke, a burning candle's glow) is still there when he comes back.
 - **Atmosphere:** day/night cycle with dynamic light, cloud shadows, water reflections and waves, torches and water in dungeons, mist in the Lost Woods.
 - **Quality of life:** transparent corner HUD, caves and the inventory in framed boxes, sword and sprites completed at the screen borders,
@@ -59,11 +59,11 @@ Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock
 | D-pad or left stick | the cross |
 | L1 / R1 | zoom - / + (hold for continuous zoom) |
 | L2 / R2 | previous / next B item (keyboard: `Q` / `E`) |
-| Touchpad click | minimap style |
+| Touchpad: tap / hold | minimap style / the whole map while held (keyboard: hold `M`) |
 | L3 + R3 (both stick clicks) | fullscreen |
 | Right stick, flicked up / right / down / left | fog / day-night and lights / cloud shadows / water effects |
 
-A DualSense also **rumbles when Link is hurt** and its **light follows his hearts** (green, yellow, red; calm blue outside the game); `--no-pad-effects` turns both off. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
+A DualSense also **rumbles when Link is hurt** and its **light follows his hearts** (green, yellow, red; calm blue outside the game); `--no-pad-effects` turns both off. Over Bluetooth this needs SDL's extended reports, which the game switches on at start: other programs that read the pad the old way may then see odd buttons until you switch the pad off and on again (USB is unaffected; `--no-pad-effects` leaves the pad alone). The console line printed when the pad opens says whether it is wired and whether rumble and light are available. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
 
 On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down move the cursor and A chooses (Select / Start still work). With the inventory open, Select asks SAVE AND QUIT.
 
@@ -78,7 +78,7 @@ On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down mov
 | `F5` | reset the game |
 | `F6` | big/small caves and dungeons |
 | `F7` | HUD overlay on/off |
-| `F8` | minimap style |
+| `F8` | minimap style (grey / blue / picture / geography) |
 | `F9` | caves in a box |
 | `F10` | save the game (also SELECT in the inventory) |
 | `F11` | fullscreen |

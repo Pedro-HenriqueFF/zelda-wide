@@ -1,6 +1,7 @@
 #pragma once
 #include "game/beyond.h"
 #include "wide/clouds.h"
+#include "wide/geomap.h"
 #include "wide/lighting.h"
 #include "wide/mist.h"
 #include "core/nes.h"
@@ -198,7 +199,8 @@ public:
     bool smoothScroll = true;   // dungeon scrolls up/down ease between the game's 8 px steps (2 px a frame, like sideways)
     bool cloudShadow = true;    // F12: clouds drift over the overworld and shade the picture (Link and monsters included)
     bool hudOverlay = true;     // F7: the status bar as a transparent overlay in the corners (off = the original bar on top)
-    int  minimapStyle = 2;      // F8: 0 = the original grey map, 1 = discovered screens in blue, 2 = a scaled-down picture of the world
+    int  minimapStyle = 2;      // F8: 0 = the original grey map, 1 = discovered screens in blue, 2 = a scaled-down picture of the world, 3 = simplified geography (terrain classes)
+    bool peekMap = false;       // hold (touchpad / M): the whole explored overworld as a big geography map over the picture
     bool interiorsBig = true;   // F6: caves, shops and dungeons use the big full-size picture (after the transition)
     int  viewHeight = 448;      // world pixels visible below the status bar (176 = one screen tall)
 
@@ -235,6 +237,9 @@ public:
     static void glideAnimStep(int& counter, int& frame);      // one game frame of Link's animation counter (DEC; at 0 flip and reload 6)
     bool mazeFading() const { return mazePhase != 0; }                          // the mist closes, covers or lifts: the game waits (Session::stepFrame)
     bool keepScroll(const Nes& nes) const;                                      // the scroll to the next screen stays the game's own (from a maze room into itself)
+    bool geoReady(int room) const { return room >= 0 && room < (int)geoKeys.size() && geoKeys[room] >= 0; }   // (the geography map of this screen is baked)
+    uint8_t* decodedTilesForTest(Nes& nes, int room) { roomTiles(nes, room); return cache[room].tiles; }       // (the screen's cached decode, writable)
+    const geomap::Room& geoOf(int room) const { return geos[room]; }                                       // (only when geoReady)
     bool mazeSeen(int slot, int room) const { return fogBits[slot][room >> 3] & (1 << (room & 7)); }   // on the map (a maze room: solved at least once)
     bool unfogging() const { return unfogRoom >= 0; }     // an unfogging animation is running
     int  unfogFrame() const { return unfogT; }
@@ -301,6 +306,10 @@ private:
     static constexpr int THUMB_W = 8, THUMB_H = 6;
     struct Thumb { int key = -1; uint32_t px[THUMB_W * THUMB_H]; };
     Thumb thumbs[128];
+    // The geography map (style 3 and the peek): every screen as 16 x 11 terrain squares, baked like the thumbnails.
+    std::vector<geomap::Room> geos;     // [128] once the first one is baked
+    std::vector<int> geoKeys;           // the thumbKey a geos[] entry was baked from (-1: not baked)
+    uint32_t geoSig = 0;
     uint8_t refPalette[16] = {};        // background palette of the last normal overworld frame
     uint32_t thumbSig = 0;
     int  refLuma = 0;                   // brightness of that palette (to fade the fog along with the picture)
@@ -350,6 +359,9 @@ private:
     OverlayImage buildMinimap(Nes& nes, const ViewSnapshot& view, int slot);
     void bakeThumbs(Nes& nes, int slot);
     void bakeThumb(Nes& nes, int room);
+    void bakeGeos(Nes& nes, int slot);
+    void bakeGeo(Nes& nes, int room);
+    OverlayImage buildPeekMap(Nes& nes, const ViewSnapshot& view, int slot);
     int  thumbKey(Nes& nes, int room);
     void buildMenuOverlay(Nes& nes);
     void buildGameOverOverlay(Nes& nes);

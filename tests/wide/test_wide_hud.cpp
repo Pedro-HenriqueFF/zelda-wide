@@ -118,6 +118,58 @@ void section13(Ctx& t) {
           const int dx = 2 + 2 * 8, dy = 2 + 2 * 6;                // room $22: seen -> same layout/palette as the current one
           CHECK_EQ(at(dx + 3, dy + 2), at(cx + 3, cy + 2));
         }
+        // Style 3: simplified geography (flat terrain classes), same size, fog and frame as style 2.
+        { uint8_t* dt = h.decodedTilesForTest(*nes, 0x23); for (int c = 8; c <= 9; c++) for (int r = 8; r <= 9; r++) dt[c * 22 + r] = 0x90; }   // one water square (4 tiles) in the decoded screen
+        h.minimapStyle = 3; frames(h, 4, aspect);
+        CHECK(h.geoReady(0x23) && h.geoOf(0x23).sq[4][4].cls == geomap::kWater && h.geoOf(0x23).sq[4][4].rgb == geomap::kWaterColor);   // the tiles reach the squares (col 8-9 / row 8-9 = square 4,4)
+        CHECK(h.geoOf(0x23).sq[4][5].cls != geomap::kWater && h.geoOf(0x23).sq[3][4].cls != geomap::kWater);                                // and only that square
+        { geomap::Cell cells[8 * 6]; geomap::downsample(h.geoOf(0x23), 8, 6, cells);                                                       // the minimap shows the downsampled squares
+          const OverlayImage& m0 = h.overlay.images[2];
+          CHECK_EQ(m0.pixels[(size_t)(2 + 2 * 6 + 2) * m0.w + 2 + 3 * 8 + 4], cells[2 * 8 + 4].rgb); }
+        { const OverlayImage& m = h.overlay.images[2];
+          CHECK_EQ(m.w, 132); CHECK_EQ(m.h, 52);
+          auto at = [&](int x, int y) { return m.pixels[(size_t)y * m.w + x]; };
+          const int cx = 2 + 3 * 8, cy = 2 + 2 * 6;
+          CHECK_EQ(at(cx - 1, cy - 1), 0xFFFCFCFC); CHECK_EQ(at(cx + 8, cy + 6), 0xFFFCFCFC);   // the frame round the current screen
+          CHECK(at(cx + 3, cy + 2) != 0xFF10131F && at(cx + 3, cy + 2) != 0xFFFCFCFC);          // the screen itself
+          const int fx = 2 + 7 * 8, fy = 2 + 7 * 6;
+          CHECK_EQ(at(fx + 3, fy + 2), 0xFF10131F);                                             // never seen: fog
+          const int dx = 2 + 2 * 8, dy = 2 + 2 * 6;
+          CHECK_EQ(at(dx + 3, dy + 2), at(cx + 3, cy + 2));                                     // seen: same layout and palette
+          int flat = 0;                                                                         // the fixture screen is one terrain: the centre cells (inner palette) are flat
+          for (int y = 2; y <= 3; y++) for (int x = 2; x <= 5; x++) flat += at(cx + x, cy + y) == at(cx + 2, cy + 2);
+          CHECK_EQ(flat, 8);
+          CHECK(h.geoReady(0x23) && h.geoReady(0x22) && !h.geoReady(0x77));                    // baked for the screens seen only
+        }
+        // The peek: the whole map, big, over a dimmed picture, only in the overworld and only while held. (A fresh instance with the
+        // minimap on style 2: the peek has to bake the geography itself.)
+        { auto pk_h = std::make_unique<Widescreen>(); Widescreen& pk = *pk_h; pk.init(*nes, err); pk.unfogAnim = false; pk.cloudShadow = false; pk.lighting = false; pk.viewHeight = 176;
+          pk.minimapStyle = 2;
+          setState(5, 0x22); nes->ram[0x70] = 120; frames(pk, 2, aspect); setState(5, 0x23); nes->ram[0x70] = 120; nes->ram[0x84] = 0x8D;
+          frames(pk, 2, aspect);
+          for (const OverlayImage& i : pk.overlay.images) CHECK(i.w != 16 * 16 + 4);        // not held: no big map
+          CHECK(!pk.geoReady(0x23));                                                         // and nothing baked for it
+          pk.peekMap = true;
+          bool sawDot = false, sawNoDot = false;
+          for (int f = 0; f < 4; f++) {
+              nes->ram[0x15] = (f & 1) ? 0x10 : 0x00; frames(pk, 2, aspect);
+              const OverlayImage* pm = nullptr;
+              for (const OverlayImage& i : pk.overlay.images) if (i.w == 16 * 16 + 4) pm = &i;
+              CHECK(pm != nullptr); if (!pm) break;
+              CHECK_EQ(pm->h, 8 * 11 + 4); CHECK(pk.overlay.dim >= 0.5f);
+              auto at = [&](int x, int y) { return pm->pixels[(size_t)y * pm->w + x]; };
+              const int rx = 2 + 3 * 16, ry = 2 + 2 * 11;                                   // room $23
+              CHECK_EQ(at(rx - 1, ry - 1), 0xFFFCFCFC); CHECK_EQ(at(rx + 16, ry + 11), 0xFFFCFCFC);   // the frame round the current screen
+              CHECK_EQ(at(2 + 7 * 16 + 5, 2 + 7 * 11 + 5), 0xFF10131F);                     // unseen: fog
+              CHECK(at(rx + 5, ry + 5) != 0xFF10131F);                                      // seen: terrain
+              const uint32_t dot = at(rx + 120 / 16, ry + (0x8D + 8 - 64) / 16);            // Link's square (7, 5)
+              if (dot == 0xFFFC2020) sawDot = true; else sawNoDot = true;
+          }
+          CHECK(sawDot && sawNoDot);                                                        // it blinks
+          setState(5, 0x23, 3); frames(pk, 2, aspect);                                      // in a dungeon: no peek (the game's own map)
+          for (const OverlayImage& i : pk.overlay.images) CHECK(i.w != 16 * 16 + 4);
+          setState(5, 0x23); frames(h, 2, aspect);
+        }
         // Dungeons keep the game's own map.
         setState(5, 0x23, 3); frames(h, 2, aspect);
         CHECK_EQ(h.overlay.images[2].w, 66);

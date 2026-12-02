@@ -54,7 +54,17 @@ static SDL_GameController* openFirstPad() {
         SDL_GameController* p = SDL_GameControllerOpen(i);
         if (!p) continue;
         const char* name = SDL_GameControllerName(p);
-        std::printf("Controller: %s\n", name ? name : "(unnamed)");
+        const char* link = "?", *rumble = "?", *light = "?";
+#if SDL_VERSION_ATLEAST(2, 0, 4)
+        link = SDL_JoystickCurrentPowerLevel(SDL_GameControllerGetJoystick(p)) == SDL_JOYSTICK_POWER_WIRED ? "wired" : "wireless or battery";
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+        rumble = SDL_GameControllerHasRumble(p) ? "yes" : "no";
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+        light = SDL_GameControllerHasLED(p) ? "yes" : "no";
+#endif
+        std::printf("Controller: %s (%s; rumble: %s, light: %s)\n", name ? name : "(unnamed)", link, rumble, light);
         return p;
     }
     return nullptr;
@@ -171,6 +181,11 @@ int main(int argc, char** argv) {
     auto pollBeyond = [&]() { std::string berr; if (wide.loadBeyondFile(beyondPath, berr)) std::printf(berr.empty() ? "%s loaded (replaces the built-in layout of the rooms below the map)\n" : "%s: %s\n", beyondPath.c_str(), berr.empty() ? "" : berr.c_str()); };
     pollBeyond();
 
+#ifdef SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE
+    // A DualSense over Bluetooth only rumbles and lights up with extended input reports (USB needs nothing). The catch: other
+    // programs that read the pad the old way may see odd buttons until it is switched off and on again (README, controllers).
+    if (!optNoPadEffects) SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
@@ -219,6 +234,8 @@ int main(int argc, char** argv) {
     PadState padBefore;
     HoldRepeat zoomOutRepeat, zoomInRepeat;                    // + / - and L1 / R1 zoom steadily while held
     FlickDetector rightFlick;
+    TapHold touchpad;                                          // tap = minimap style, hold = the whole map
+    bool peekKeyDown = false, warnedRumble = false, warnedLed = false;
     PadFeedbackTracker feedback;
     auto toggleFullscreen = [&] {
         const bool full = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -294,7 +311,13 @@ int main(int argc, char** argv) {
         if (zoomInRepeat.update(padNow.r1 || keys[SDL_SCANCODE_EQUALS] || keys[SDL_SCANCODE_KP_PLUS])) cmds[nCmds++] = Session::kCmdZoomIn;
         if (padDown.l2) cmds[nCmds++] = Session::kCmdItemPrev;
         if (padDown.r2) cmds[nCmds++] = Session::kCmdItemNext;
-        if (padDown.touchpad) cmds[nCmds++] = Session::kCmdMinimap;
+        switch (touchpad.update(padNow.touchpad)) {
+            case Tap::Tap:       cmds[nCmds++] = Session::kCmdMinimap; break;
+            case Tap::HoldStart: cmds[nCmds++] = Session::kCmdPeekOn; break;
+            case Tap::HoldEnd:   cmds[nCmds++] = Session::kCmdPeekOff; break;
+            case Tap::None:      break;
+        }
+        if (keys[SDL_SCANCODE_M] != peekKeyDown) { peekKeyDown = keys[SDL_SCANCODE_M]; cmds[nCmds++] = peekKeyDown ? Session::kCmdPeekOn : Session::kCmdPeekOff; }
         switch (rightFlick.update(padNow.rightX, padNow.rightY)) {
             case Flick::Up:    cmds[nCmds++] = Session::kCmdFog; break;
             case Flick::Right: cmds[nCmds++] = Session::kCmdLighting; break;
@@ -317,10 +340,10 @@ int main(int argc, char** argv) {
             if (pad != padLit) { padLit = pad; feedback.resendLight(); }
             if (pad && !optNoPadEffects) {
 #if SDL_VERSION_ATLEAST(2, 0, 9)
-                if (fb.rumble) SDL_GameControllerRumble(pad, fb.low, fb.high, (Uint32)fb.ms);
+                if (fb.rumble && SDL_GameControllerRumble(pad, fb.low, fb.high, (Uint32)fb.ms) != 0 && !warnedRumble) { warnedRumble = true; std::printf("Controller rumble failed: %s\n", SDL_GetError()); }
 #endif
 #if SDL_VERSION_ATLEAST(2, 0, 14)
-                if (fb.setLed && SDL_GameControllerHasLED(pad)) SDL_GameControllerSetLED(pad, fb.r, fb.g, fb.b);
+                if (fb.setLed && SDL_GameControllerHasLED(pad) && SDL_GameControllerSetLED(pad, fb.r, fb.g, fb.b) != 0 && !warnedLed) { warnedLed = true; std::printf("Controller light failed: %s\n", SDL_GetError()); }
 #endif
             }
         }

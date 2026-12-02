@@ -23,7 +23,6 @@ PadState padPressed(const PadState& before, const PadState& now) {
     r.r1 = now.r1 && !before.r1;
     r.l2 = now.l2 && !before.l2;
     r.r2 = now.r2 && !before.r2;
-    r.touchpad = now.touchpad && !before.touchpad;
     return r;
 }
 
@@ -45,4 +44,14 @@ bool HoldRepeat::update(bool down) {
     const int n = held++;
     if (n == 0) return true;
     return n >= kDelay && (n - kDelay) % kEvery == 0;
+}
+
+Tap TapHold::update(bool down) {
+    if (down) {
+        if (++frames == kHoldFrames) { holding = true; return Tap::HoldStart; }
+        return Tap::None;
+    }
+    const bool wasHolding = holding, wasDown = frames > 0;
+    frames = 0; holding = false;
+    return wasHolding ? Tap::HoldEnd : wasDown ? Tap::Tap : Tap::None;
 }

@@ -9,6 +9,7 @@
 #include "app/gamepad.h"
 #include "app/menu_input.h"
 #include "app/pad_feedback.h"
+#include "wide/geomap.h"
 #include "app/replay.h"
 #include "app/session.h"
 #include "util/bmp.h"
@@ -93,7 +94,48 @@ int main() {
           CHECK(!padPressed(both, up).l1 && !padPressed(both, up).r1); }                  // released: nothing
         { PadState up, t; t.l2 = true; CHECK(padPressed(up, t).l2 && !padPressed(t, t).l2 && !padPressed(up, t).r2);
           t = PadState{}; t.r2 = true; CHECK(padPressed(up, t).r2 && !padPressed(up, t).l2);
-          t = PadState{}; t.touchpad = true; CHECK(padPressed(up, t).touchpad && !padPressed(t, t).touchpad); }
+          t = PadState{}; t.touchpad = true; CHECK(!padPressed(up, t).touchpad); }                  // (the touchpad is a TapHold, not an edge)
+        // touchpad: a short press is a tap, a long one a hold that ends on release
+        { TapHold th; CHECK(th.update(false) == Tap::None);
+          CHECK(th.update(true) == Tap::None); CHECK(th.update(false) == Tap::Tap);                          // 1 frame down: tap
+          for (int f = 0; f < TapHold::kHoldFrames - 1; f++) th.update(true);                                // 14 frames down in all
+          CHECK(th.update(false) == Tap::Tap);                                                               // still a tap
+          Tap got = Tap::None; int starts = 0;
+          for (int f = 0; f < 40; f++) { got = th.update(true); if (got == Tap::HoldStart) starts++; }
+          CHECK_EQ(starts, 1); CHECK(th.update(false) == Tap::HoldEnd); CHECK(th.update(false) == Tap::None);   // one start, one end, no tap
+          CHECK(th.update(true) == Tap::None); CHECK(th.update(false) == Tap::Tap); }                        // and it starts over
+        // the geography classes and squares (wide/geomap.h)
+        { using namespace geomap;
+          CHECK(classOf(0x90) == kWater && classOf(0x89) == kWater && classOf(0x98) == kWater && classOf(0x99) == kGround);
+          CHECK(classOf(0x74) == kPath && classOf(0x77) == kPath && classOf(0x84) == kSand && classOf(0x88) == kEntrance);
+          CHECK(classOf(0x24) == kEntrance && classOf(0x70) == kEntrance && classOf(0x73) == kEntrance && classOf(0x74) == kPath);
+          CHECK(classOf(0xC4) == kTrees && classOf(0xC7) == kTrees && classOf(0xD8) == kRock && classOf(0xCE) == kRock && classOf(0xBC) == kGrave);
+          CHECK(classOf(0x26) == kGround && classOf(0x00) == kGround && classOf(0xFF) == kGround);
+          uint32_t col[4] = {0xFF102030, 0xFF304050, 0xFF506070, 0xFF708090};
+          { const uint8_t t[4] = {0x90, 0x90, 0x90, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kWater && c.rgb == kWaterColor); }       // water: a flat blue
+          { const uint8_t t[4] = {0xC4, 0x26, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kGround); }                                // ground is the commonest
+          { const uint8_t t[4] = {0xC4, 0xC4, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kTrees); }                                 // a tie: the feature wins
+          { const uint8_t t[4] = {0xD8, 0xD8, 0xC4, 0xC4}; Cell c = squareOf(t, col); CHECK(c.cls == kRock); }                                  // a tie of two features: rock before trees
+          { const uint8_t t[4] = {0xC4, 0xC4, 0xC4, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kTrees && c.rgb == 0xFF304050); }          // the mean of the trees' own colours ((10,30,50) = 0x20..)
+          { const uint8_t t[4] = {0x24, 0x24, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kEntrance && c.rgb == kEntranceColor); }   // two entrance tiles: a cave mouth
+          { const uint8_t t[4] = {0x24, 0x26, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kGround); }                                // one: not an entrance
+          { const uint8_t t[4] = {0x70, 0x71, 0x72, 0x73}; Cell c = squareOf(t, col); CHECK(c.cls == kEntrance); }                              // stairs
+          { const uint8_t t[4] = {0x75, 0x75, 0x90, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kPath && c.rgb == kPathColor); }
+          // downsample: majority per cell, an entrance wins, sizes
+          auto room = std::make_unique<Room>();
+          for (auto& row : room->sq) for (auto& c : row) { c.cls = kGround; c.rgb = 0xFF404040; }
+          for (int y = 0; y < kSqRows; y++) for (int x = 0; x < 8; x++) { room->sq[y][x].cls = kWater; room->sq[y][x].rgb = kWaterColor; }   // the left half is a lake
+          Cell out[8 * 6];
+          downsample(*room, 8, 6, out);
+          CHECK(out[0].cls == kWater && out[3].cls == kWater && out[4].cls == kGround && out[7].cls == kGround);                            // 8 columns: 2 squares each
+          CHECK(out[5 * 8 + 3].cls == kWater && out[5 * 8 + 4].cls == kGround);                                                             // the last row too (11 rows in 6 cells)
+          CHECK(out[7].rgb == 0xFF404040 && out[0].rgb == kWaterColor);
+          room->sq[4][10].cls = kEntrance;                                                                                                  // one square of the cave mouth
+          downsample(*room, 8, 6, out);
+          CHECK(out[(4 * 6 / 11 > 0 ? 2 : 0) * 8 + 5].cls == kEntrance);                                                                    // the entrance shows in its cell
+          int entrances = 0; for (const Cell& c : out) entrances += c.cls == kEntrance; CHECK_EQ(entrances, 1);
+          Cell full[16 * 11]; downsample(*room, 16, 11, full);
+          CHECK(full[4 * 16 + 10].cls == kEntrance && full[0].cls == kWater && full[15].cls == kGround); }                                  // 1:1 for the peek
         // fullscreen: both stick clicks, once
         { PadState up, one, both; one.l3 = true; both.l3 = both.r3 = true;
           CHECK(!padFullscreenChord(up, one)); CHECK(padFullscreenChord(up, both)); CHECK(padFullscreenChord(one, both));
@@ -201,6 +243,7 @@ int main() {
           nes.ram[zelda::kMenuState] = 8; sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);    // the open inventory
           nes.ram[zelda::kMenuState] = 3; sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);    // the inventory sliding open
           nes.ram[zelda::kMenuState] = 0; nes.ram[zelda::kGameMode] = zelda::kModeScroll; sess.command(Session::kCmdItemNext); CHECK_EQ(sel(), 4);   // not playing
+          sess.command(Session::kCmdPeekOn); CHECK(ctx->ws.peekMap); sess.command(Session::kCmdPeekOff); CHECK(!ctx->ws.peekMap);
           // water: both effects together
           ctx->ws.waterReflections = true; ctx->ws.waterWaves = false; sess.command(Session::kCmdWater);
           CHECK(!ctx->ws.waterReflections && !ctx->ws.waterWaves);                             // either on -> both off

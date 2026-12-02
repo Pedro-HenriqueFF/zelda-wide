@@ -232,7 +232,7 @@ void section25(Ctx& t) {
             if (rnd() % 7 == 0) nes->cpuWrite(0x6530 + rnd() % 704, rnd());
             w.viewHeight = 60 + rnd() % 900; w.hudOverlay = rnd() & 1; w.caveBox = rnd() & 1; w.fog = rnd() % 4 != 0; w.cloudShadow = rnd() % 4 != 0;
             w.fadeMode = rnd() % beyond::kFadeModes; w.extendWorld = rnd() % 4 != 0; w.waterReflections = rnd() & 1; w.waterWaves = rnd() & 1;        // (the world beyond the map, the water switches ...)
-            w.lighting = rnd() % 3 != 0; w.interiorsBig = rnd() & 1; w.minimapStyle = rnd() % 3; w.nesLimits = rnd() % 5 == 0;
+            w.lighting = rnd() % 3 != 0; w.interiorsBig = rnd() & 1; w.minimapStyle = rnd() % 4; w.nesLimits = rnd() % 5 == 0;
             if (rnd() % 6 == 0) w.startGlide(*nes);
             const int n = 1 + rnd() % 3;
             for (int k = 0; k < n; k++) {

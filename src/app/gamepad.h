@@ -4,7 +4,7 @@
 //   Back (Create / Share) = SELECT (the game's pause)             Start (Options)                    = START
 //   D-pad and left stick  = the cross
 //   L1 / R1 = zoom - / + (continuous while held)                  L2 / R2 = previous / next B item
-//   touchpad click = minimap style                                L3 + R3 (both stick clicks) = fullscreen
+//   touchpad: tap = minimap style, hold = the whole map          L3 + R3 (both stick clicks) = fullscreen
 //   right stick, flicked up / right / down / left = fog / day-night and lights / cloud shadows / water effects
 // The shoulder, trigger, touchpad and stick actions are front-end commands (main.cpp); only the NES buttons go through padButtons.
 #pragma once
@@ -30,8 +30,17 @@ uint8_t padButtons(const PadState& p);
 // A trigger axis with hysteresis: pressed past kTriggerPress, stays pressed until it falls below kTriggerRelease.
 bool triggerHeld(bool wasDown, int axis);
 
-// The buttons that are down in `now` and were not in `before` (only the front-end ones: shoulders, triggers, touchpad).
+// The buttons that are down in `now` and were not in `before` (only the front-end ones: shoulders, triggers).
 PadState padPressed(const PadState& before, const PadState& now);
+
+// One button, two meanings: a short press is a tap, holding it longer than kHoldFrames starts a hold that ends when it is released.
+// update() is called once a frame with "is it down".
+enum class Tap { None, Tap, HoldStart, HoldEnd };
+struct TapHold {
+    static constexpr int kHoldFrames = 15;               // a quarter of a second
+    int frames = 0; bool holding = false;
+    Tap update(bool down);
+};
 
 // Both stick clicks went down together (fullscreen).
 bool padFullscreenChord(const PadState& before, const PadState& now);
