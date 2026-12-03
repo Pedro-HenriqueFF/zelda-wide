@@ -96,10 +96,18 @@ void Widescreen::bakeThumbs(Nes& nes, int slot) {
     }
 }
 
-OverlayImage Widescreen::buildMinimap(Nes&, const ViewSnapshot& view, int slot) {
+OverlayImage Widescreen::buildMinimap(Nes& nes, const ViewSnapshot& view, int slot) {
     // The overworld map for the status bar: one cell per screen. Style 1: grey cells, blue for the ones you have
     // seen, green for the one you are in. Style 2: a small picture of each screen you have seen, fog for the rest,
-    // and a white frame around the current one. Style 3: the same, but each screen is flat terrain classes (geomap.h). (In dungeons the game's own map is used.)
+    // and a white frame around the current one. Style 3: the whole-map picture of the peek (geomap.h), at the minimap's size.
+    // (In dungeons the game's own map is used.)
+    if (minimapStyle == 3) {
+        OverlayImage img = buildGeoMap(nes, view, slot);
+        img.maxWidthFrac = img.maxHeightFrac = 1.0f;
+        img.heightPerScale = 709;                           // 260 px wide at the scale of the 132 px wide minimaps (360 per scale): the same size on screen
+        img.sharpScale = true;                              // a fractional scale, drawn blown up and shrunk smoothly: no detail lost
+        return img;
+    }
     const int M = 2;                                        // room around the cells for the outline and the frame
     const int cw = minimapStyle == 1 ? 4 : THUMB_W, ch = minimapStyle == 1 ? 4 : THUMB_H;
     OverlayImage img;
@@ -111,16 +119,11 @@ OverlayImage Widescreen::buildMinimap(Nes&, const ViewSnapshot& view, int slot) 
     for (int room = 0; room < 128; room++) {
         const int cx = M + (room & 15) * cw, cy = M + (room >> 4) * ch;
         const bool seen = !fog || mazeSeen(slot, room);
-        geomap::Cell geo[THUMB_W * THUMB_H];
-        const bool haveGeo = minimapStyle == 3 && seen && geoReady(room);
-        if (haveGeo) geomap::downsample(geos[room], THUMB_W, THUMB_H, geo);
         for (int y = 0; y < ch; y++)
             for (int x = 0; x < cw; x++) {
                 uint32_t color;
                 if (minimapStyle == 1) {
                     color = room == cur ? Ppu::nesColor(0x2A) : seen ? Ppu::nesColor(0x12) : Ppu::nesColor(0x00);
-                } else if (seen && minimapStyle == 3) {
-                    color = haveGeo ? geo[y * THUMB_W + x].rgb : Ppu::nesColor(0x00);
                 } else if (seen) {
                     color = thumbs[room].key >= 0 ? thumbs[room].px[y * THUMB_W + x] : Ppu::nesColor(0x00);
                 } else {
@@ -129,7 +132,7 @@ OverlayImage Widescreen::buildMinimap(Nes&, const ViewSnapshot& view, int slot) 
                 img.pixels[(size_t)(cy + y) * img.w + cx + x] = color;
             }
     }
-    if (minimapStyle >= 2 && cur >= 0) {                    // white frame just outside the current cell
+    if (minimapStyle == 2 && cur >= 0) {                    // white frame just outside the current cell
         const int cx = M + (cur & 15) * cw - 1, cy = M + (cur >> 4) * ch - 1;
         for (int x = 0; x < cw + 2; x++) { img.pixels[(size_t)cy * img.w + cx + x] = 0xFFFCFCFC; img.pixels[(size_t)(cy + ch + 1) * img.w + cx + x] = 0xFFFCFCFC; }
         for (int y = 0; y < ch + 2; y++) { img.pixels[(size_t)(cy + y) * img.w + cx] = 0xFFFCFCFC; img.pixels[(size_t)(cy + y) * img.w + cx + cw + 1] = 0xFFFCFCFC; }
@@ -166,6 +169,7 @@ void Widescreen::addHudOverlay(Nes& nes, const ViewSnapshot& view, int slot) {
     // although the overworld is still on screen, so look at what the PPU shows.
     const bool stairsFromOverworld = view.level != 0 && view.mode == kModeStairs && nametableShowsRoom(nes, view.room);
     for (const Piece& p : pieces) {
+        if (p.isMap && peekMap && view.inOverworld) continue;                  // the whole map is up: the minimap steps aside
         if (p.isMap && (view.level == 0 || stairsFromOverworld) && minimapStyle != 0) {
             ViewSnapshot mv = view;
             if (stairsFromOverworld) mv.inOverworld = true;                     // the room id is still the overworld screen

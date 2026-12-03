@@ -238,8 +238,9 @@ public:
     bool mazeFading() const { return mazePhase != 0; }                          // the mist closes, covers or lifts: the game waits (Session::stepFrame)
     bool keepScroll(const Nes& nes) const;                                      // the scroll to the next screen stays the game's own (from a maze room into itself)
     bool geoReady(int room) const { return room >= 0 && room < (int)geoKeys.size() && geoKeys[room] >= 0; }   // (the geography map of this screen is baked)
-    uint8_t* decodedTilesForTest(Nes& nes, int room) { roomTiles(nes, room); return cache[room].tiles; }       // (the screen's cached decode, writable)
-    const geomap::Room& geoOf(int room) const { return geos[room]; }                                       // (only when geoReady)
+    void bakeGeoForTest(Nes& nes, int room, const uint8_t* tiles) { bakeGeoTiles(nes, room, tiles); }   // (tests: bake from given tiles)
+    void bakeGeoNowForTest(Nes& nes, int room) { bakeGeo(nes, room); }                                        // (tests: the real bake, with its own decode)
+    const geomap::Room& geoOf(int room) const { return geos[room]; }
     bool mazeSeen(int slot, int room) const { return fogBits[slot][room >> 3] & (1 << (room & 7)); }   // on the map (a maze room: solved at least once)
     bool unfogging() const { return unfogRoom >= 0; }     // an unfogging animation is running
     int  unfogFrame() const { return unfogT; }
@@ -308,7 +309,7 @@ private:
     Thumb thumbs[128];
     // The geography map (style 3 and the peek): every screen as 16 x 11 terrain squares, baked like the thumbnails.
     std::vector<geomap::Room> geos;     // [128] once the first one is baked
-    std::vector<int> geoKeys;           // the thumbKey a geos[] entry was baked from (-1: not baked)
+    std::vector<int> geoKeys;           // what a geos[] entry was baked from: layout and palettes (geoKey), -1 = not baked
     uint32_t geoSig = 0;
     uint8_t refPalette[16] = {};        // background palette of the last normal overworld frame
     uint32_t thumbSig = 0;
@@ -360,8 +361,9 @@ private:
     void bakeThumbs(Nes& nes, int slot);
     void bakeThumb(Nes& nes, int room);
     void bakeGeos(Nes& nes, int slot);
-    void bakeGeo(Nes& nes, int room);
-    OverlayImage buildPeekMap(Nes& nes, const ViewSnapshot& view, int slot);
+    void bakeGeo(Nes& nes, int room);                       // decodes the screen as if its secret had never been found
+    void bakeGeoTiles(Nes& nes, int room, const uint8_t* tiles);
+    OverlayImage buildGeoMap(Nes& nes, const ViewSnapshot& view, int slot);   // the whole map: the peek, and (smaller) the minimap of style 3
     int  thumbKey(Nes& nes, int room);
     void buildMenuOverlay(Nes& nes);
     void buildGameOverOverlay(Nes& nes);

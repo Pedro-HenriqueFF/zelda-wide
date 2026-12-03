@@ -55,9 +55,7 @@ static SDL_GameController* openFirstPad() {
         if (!p) continue;
         const char* name = SDL_GameControllerName(p);
         const char* link = "?", *rumble = "?", *light = "?";
-#if SDL_VERSION_ATLEAST(2, 0, 4)
         link = SDL_JoystickCurrentPowerLevel(SDL_GameControllerGetJoystick(p)) == SDL_JOYSTICK_POWER_WIRED ? "wired" : "wireless or battery";
-#endif
 #if SDL_VERSION_ATLEAST(2, 0, 18)
         rumble = SDL_GameControllerHasRumble(p) ? "yes" : "no";
 #endif
@@ -182,8 +180,7 @@ int main(int argc, char** argv) {
     pollBeyond();
 
 #ifdef SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE
-    // A DualSense over Bluetooth only rumbles and lights up with extended input reports (USB needs nothing). The catch: other
-    // programs that read the pad the old way may see odd buttons until it is switched off and on again (README, controllers).
+    // A DualSense over Bluetooth only rumbles / lights up with extended reports (USB needs nothing); the catch is in the README.
     if (!optNoPadEffects) SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
@@ -339,9 +336,7 @@ int main(int argc, char** argv) {
             const PadFeedback fb = feedback.update(nes);
             if (pad != padLit) { padLit = pad; feedback.resendLight(); }
             if (pad && !optNoPadEffects) {
-#if SDL_VERSION_ATLEAST(2, 0, 9)
                 if (fb.rumble && SDL_GameControllerRumble(pad, fb.low, fb.high, (Uint32)fb.ms) != 0 && !warnedRumble) { warnedRumble = true; std::printf("Controller rumble failed: %s\n", SDL_GetError()); }
-#endif
 #if SDL_VERSION_ATLEAST(2, 0, 14)
                 if (fb.setLed && SDL_GameControllerHasLED(pad) && SDL_GameControllerSetLED(pad, fb.r, fb.g, fb.b) != 0 && !warnedLed) { warnedLed = true; std::printf("Controller light failed: %s\n", SDL_GetError()); }
 #endif

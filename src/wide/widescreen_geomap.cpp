@@ -1,67 +1,91 @@
-// The geography map: bakes every screen's terrain squares from its tiles (colours from the game's own palette), and draws the
-// full-map peek. The minimap's style 3 lives in buildMinimap (widescreen_hud.cpp).
+// The geography map: bakes every screen's terrain squares from its tiles (kinds from the tile id and the palette's hue) and draws
+// the whole-map picture that is both the peek (hold M / the touchpad) and the minimap of style 3.
 #include "wide/widescreen.h"
 #include "wide/widescreen_internal.h"
 #include <algorithm>
 
 using namespace zelda;
 
+namespace {
+// What a baked screen was made from: its layout and its two palette selections (nothing that changes when a secret is found).
+int geoKey(Nes& nes, int room) {
+    return (nes.cart.cpuRead(kAttrsD + room) & 0x7F) | (nes.cart.cpuRead(kAttrsA + room) & 3) << 7 | (nes.cart.cpuRead(kAttrsB + room) & 3) << 9;
+}
+}
+
 void Widescreen::bakeGeo(Nes& nes, int room) {
-    const uint8_t* tiles = roomTiles(nes, room);
+    uint8_t tiles[OverworldMap::TILES];
+    map.decodeRoom(nes.cart.cpuRead(kAttrsD + room) & 0x7F, false, tiles);     // as if no secret had been found: a bombed wall or a burnt bush keeps its original tile
+    bakeGeoTiles(nes, room, tiles);
+}
+
+void Widescreen::bakeGeoTiles(Nes& nes, int room, const uint8_t* tiles) {
+    using namespace geomap;
     const int outer = nes.cart.cpuRead(kAttrsA + room) & 3, inner = nes.cart.cpuRead(kAttrsB + room) & 3;
-    uint32_t pal[16];
-    for (int i = 0; i < 16; i++) pal[i] = Ppu::nesColor(refPalette[(i & 3) ? i : 0]);
     const uint16_t patBase = (nes.ppu.lineCtrl[100] & 0x10) ? 0x1000 : 0;
-    uint32_t memo[2][256]; bool have[2][256] = {};
-    auto tileColor = [&](uint8_t tile, bool isInner) -> uint32_t {          // the mean colour of the tile's 64 pixels
-        const int which = isInner ? 1 : 0;
+    struct Info { Group group; Family family; };
+    Info memo[2][256]; bool have[2][256] = {};
+    auto infoOf = [&](uint8_t tile, bool isInner) -> Info {             // what the tile is and which family its colours belong to
+        const int which = isInner ? 1 : 0, sel = isInner ? inner : outer;
         if (!have[which][tile]) {
-            const int sel = isInner ? inner : outer;
-            int r = 0, g = 0, b = 0;
+            int n[4] = {};
             for (int py = 0; py < 8; py++) {
                 const uint16_t pat = patBase + tile * 16 + py;
                 const uint8_t lo = nes.cart.ppuRead(pat), hi = nes.cart.ppuRead(pat + 8);
-                for (int px = 0; px < 8; px++) {
-                    const int bit = 7 - px, ci = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
-                    const uint32_t p = pal[ci ? (sel << 2) | ci : 0];
-                    r += (p >> 16) & 255; g += (p >> 8) & 255; b += p & 255;
-                }
+                for (int px = 0; px < 8; px++) n[((lo >> (7 - px)) & 1) | (((hi >> (7 - px)) & 1) << 1)]++;
             }
-            memo[which][tile] = 0xFF000000 | ((r + 32) / 64 << 16) | ((g + 32) / 64 << 8) | ((b + 32) / 64);
+            const uint8_t colors[3] = {(uint8_t)(refPalette[(sel << 2) | 1] & 0x3F), (uint8_t)(refPalette[(sel << 2) | 2] & 0x3F), (uint8_t)(refPalette[(sel << 2) | 3] & 0x3F)};
+            memo[which][tile] = {groupOf(tile, n[1] + n[2] + n[3] == 0), tileFamily(colors, n + 1)};
             have[which][tile] = true;
         }
         return memo[which][tile];
     };
-    geomap::Room& g = geos[room];
-    for (int sy = 0; sy < geomap::kSqRows; sy++)
-        for (int sx = 0; sx < geomap::kSqCols; sx++) {
-            const bool isInner = sx >= 2 && sx <= 13 && sy >= 2 && sy <= 8;     // (the squares of the inner palette: the same rule as the thumbnails)
-            uint8_t t[4]; uint32_t c[4];
+    auto tileAt = [&](int sx, int sy, int i) { return tiles[(sx * 2 + (i >> 1)) * OverworldMap::TILE_ROWS + sy * 2 + (i & 1)]; };
+    auto innerSq = [](int sx, int sy) { return sx >= 2 && sx <= 13 && sy >= 2 && sy <= 8; };     // (the squares of the inner palette: the same rule as the thumbnails)
+    // Pass 1: which family do the walls, trees and ground of this screen belong to (per palette)? The commonest, so a corner tile
+    // whose pixels point another way cannot be the odd one out.
+    int fam[4][3][5] = {};
+    for (int sy = 0; sy < kSqRows; sy++)
+        for (int sx = 0; sx < kSqCols; sx++)
             for (int i = 0; i < 4; i++) {
-                const int col = sx * 2 + (i >> 1), row = sy * 2 + (i & 1);
-                t[i] = tiles[col * OverworldMap::TILE_ROWS + row];
-                c[i] = tileColor(t[i], isInner);
+                const bool in = innerSq(sx, sy); const Info f = infoOf(tileAt(sx, sy, i), in);
+                const int g = f.group == Group::Ground ? 0 : f.group == Group::Rock ? 1 : f.group == Group::Tree ? 2 : -1;
+                if (g >= 0 && f.family != Family::None) fam[in ? inner : outer][g][(int)f.family]++;
             }
-            g.sq[sy][sx] = geomap::squareOf(t, c);
+    if (geos.empty()) { geos.resize(kRooms); geoKeys.assign(kRooms, -1); }
+    Room& g = geos[room];
+    for (int sy = 0; sy < kSqRows; sy++)
+        for (int sx = 0; sx < kSqCols; sx++) {
+            const bool in = innerSq(sx, sy); const int sel = in ? inner : outer;
+            geomap::Kind kinds[4];
+            for (int i = 0; i < 4; i++) {
+                const uint8_t t = tileAt(sx, sy, i); const Info f = infoOf(t, in);
+                if (f.group == Group::Fixed) { kinds[i] = fixedKind(t); continue; }
+                const int gi = f.group == Group::Ground ? 0 : f.group == Group::Rock ? 1 : f.group == Group::Tree ? 2 : 0;
+                kinds[i] = kindFor(f.group, familyFor(f.group, f.family, majorityOf(fam[sel][gi])));
+            }
+            g.sq[sy][sx] = squareOf(kinds);
         }
-    geoKeys[room] = thumbKey(nes, room);
+    finishRoom(g);
+    geoKeys[room] = geoKey(nes, room);
 }
 
 void Widescreen::bakeGeos(Nes& nes, int slot) {
-    if (geos.empty()) { geos.resize(128); geoKeys.assign(128, -1); }
+    if (geos.empty()) { geos.resize(geomap::kRooms); geoKeys.assign(geomap::kRooms, -1); }
     uint32_t sig = 2166136261u;
     for (int i = 0; i < 16; i++) sig = (sig ^ refPalette[i]) * 16777619u;
     if (sig != geoSig) { geoSig = sig; std::fill(geoKeys.begin(), geoKeys.end(), -1); }
     int budget = 16;                                       // a few per frame, like the thumbnails
     for (int room = 0; room < 128 && budget > 0; room++) {
         if (fog && !mazeSeen(slot, room)) continue;
-        if (geoKeys[room] != thumbKey(nes, room)) { bakeGeo(nes, room); budget--; }
+        if (geoKeys[room] != geoKey(nes, room)) { bakeGeo(nes, room); budget--; }
     }
 }
 
-OverlayImage Widescreen::buildPeekMap(Nes& nes, const ViewSnapshot& view, int slot) {
-    // The whole 16 x 8 map, one pixel per 16 x 16 px square (the window draws it at a whole-number scale): unseen screens in fog,
-    // a faint line between screens, a white frame round the current one and Link as a blinking dot.
+OverlayImage Widescreen::buildGeoMap(Nes& nes, const ViewSnapshot& view, int slot) {
+    // The whole 16 x 8 map, one pixel per 16 x 16 px square (the window draws it at a whole-number scale, or the minimap at a
+    // fractional one: blown up, then shrunk smoothly): unseen screens in fog, a white frame round the current one and Link as a
+    // blinking dot.
     using namespace geomap;
     const int M = 2, W = 16 * kSqCols, H = 8 * kSqRows;
     OverlayImage img;
@@ -74,11 +98,8 @@ OverlayImage Widescreen::buildPeekMap(Nes& nes, const ViewSnapshot& view, int sl
         const int cx = M + (room & 15) * kSqCols, cy = M + (room >> 4) * kSqRows;
         const bool show = (!fog || mazeSeen(slot, room)) && geoReady(room);
         for (int y = 0; y < kSqRows; y++)
-            for (int x = 0; x < kSqCols; x++) {
-                uint32_t c = show ? geos[room].sq[y][x].rgb : 0xFF10131F;
-                if (x == 0 || y == 0) c = 0xFF000000 | (((c >> 16 & 255) * 3 / 4) << 16) | (((c >> 8 & 255) * 3 / 4) << 8) | ((c & 255) * 3 / 4);
-                at(cx + x, cy + y) = c;
-            }
+            for (int x = 0; x < kSqCols; x++)
+                at(cx + x, cy + y) = show ? colorOf((geomap::Kind)geos[room].sq[y][x]) : 0xFF10131F;
     }
     if (view.inOverworld) {
         const int cx = M + (view.room & 15) * kSqCols, cy = M + (view.room >> 4) * kSqRows;

@@ -1,6 +1,7 @@
 // Input movies and the headless replay: the file format (every kind of mistake), recording, replaying a tiny game that reads the controller
 // (same movie = same hashes, any thread count; a changed button, command, picture shape, save or thread count = a different hash at the
 // right frame), hash files and picture dumps. Own fixture (a fresh game per replay): no shared state with test_wide.
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -104,38 +105,74 @@ int main() {
           for (int f = 0; f < 40; f++) { got = th.update(true); if (got == Tap::HoldStart) starts++; }
           CHECK_EQ(starts, 1); CHECK(th.update(false) == Tap::HoldEnd); CHECK(th.update(false) == Tap::None);   // one start, one end, no tap
           CHECK(th.update(true) == Tap::None); CHECK(th.update(false) == Tap::Tap); }                        // and it starts over
-        // the geography classes and squares (wide/geomap.h)
+        // the geography kinds (wide/geomap.h): the tile id says what a tile is, the hue of its palette colours which family
         { using namespace geomap;
-          CHECK(classOf(0x90) == kWater && classOf(0x89) == kWater && classOf(0x98) == kWater && classOf(0x99) == kGround);
-          CHECK(classOf(0x74) == kPath && classOf(0x77) == kPath && classOf(0x84) == kSand && classOf(0x88) == kEntrance);
-          CHECK(classOf(0x24) == kEntrance && classOf(0x70) == kEntrance && classOf(0x73) == kEntrance && classOf(0x74) == kPath);
-          CHECK(classOf(0xC4) == kTrees && classOf(0xC7) == kTrees && classOf(0xD8) == kRock && classOf(0xCE) == kRock && classOf(0xBC) == kGrave);
-          CHECK(classOf(0x26) == kGround && classOf(0x00) == kGround && classOf(0xFF) == kGround);
-          uint32_t col[4] = {0xFF102030, 0xFF304050, 0xFF506070, 0xFF708090};
-          { const uint8_t t[4] = {0x90, 0x90, 0x90, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kWater && c.rgb == kWaterColor); }       // water: a flat blue
-          { const uint8_t t[4] = {0xC4, 0x26, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kGround); }                                // ground is the commonest
-          { const uint8_t t[4] = {0xC4, 0xC4, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kTrees); }                                 // a tie: the feature wins
-          { const uint8_t t[4] = {0xD8, 0xD8, 0xC4, 0xC4}; Cell c = squareOf(t, col); CHECK(c.cls == kRock); }                                  // a tie of two features: rock before trees
-          { const uint8_t t[4] = {0xC4, 0xC4, 0xC4, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kTrees && c.rgb == 0xFF304050); }          // the mean of the trees' own colours ((10,30,50) = 0x20..)
-          { const uint8_t t[4] = {0x24, 0x24, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kEntrance && c.rgb == kEntranceColor); }   // two entrance tiles: a cave mouth
-          { const uint8_t t[4] = {0x24, 0x26, 0x26, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kGround); }                                // one: not an entrance
-          { const uint8_t t[4] = {0x70, 0x71, 0x72, 0x73}; Cell c = squareOf(t, col); CHECK(c.cls == kEntrance); }                              // stairs
-          { const uint8_t t[4] = {0x75, 0x75, 0x90, 0x26}; Cell c = squareOf(t, col); CHECK(c.cls == kPath && c.rgb == kPathColor); }
-          // downsample: majority per cell, an entrance wins, sizes
-          auto room = std::make_unique<Room>();
-          for (auto& row : room->sq) for (auto& c : row) { c.cls = kGround; c.rgb = 0xFF404040; }
-          for (int y = 0; y < kSqRows; y++) for (int x = 0; x < 8; x++) { room->sq[y][x].cls = kWater; room->sq[y][x].rgb = kWaterColor; }   // the left half is a lake
-          Cell out[8 * 6];
-          downsample(*room, 8, 6, out);
-          CHECK(out[0].cls == kWater && out[3].cls == kWater && out[4].cls == kGround && out[7].cls == kGround);                            // 8 columns: 2 squares each
-          CHECK(out[5 * 8 + 3].cls == kWater && out[5 * 8 + 4].cls == kGround);                                                             // the last row too (11 rows in 6 cells)
-          CHECK(out[7].rgb == 0xFF404040 && out[0].rgb == kWaterColor);
-          room->sq[4][10].cls = kEntrance;                                                                                                  // one square of the cave mouth
-          downsample(*room, 8, 6, out);
-          CHECK(out[(4 * 6 / 11 > 0 ? 2 : 0) * 8 + 5].cls == kEntrance);                                                                    // the entrance shows in its cell
-          int entrances = 0; for (const Cell& c : out) entrances += c.cls == kEntrance; CHECK_EQ(entrances, 1);
-          Cell full[16 * 11]; downsample(*room, 16, 11, full);
-          CHECK(full[4 * 16 + 10].cls == kEntrance && full[0].cls == kWater && full[15].cls == kGround); }                                  // 1:1 for the peek
+          CHECK(familyOfColor(0x00) == Family::Gray && familyOfColor(0x2D) == Family::Gray && familyOfColor(0x0F) == Family::Gray && familyOfColor(0x30) == Family::Gray && familyOfColor(0x3E) == Family::Gray);
+          CHECK(familyOfColor(0x17) == Family::Brown && familyOfColor(0x28) == Family::Brown && familyOfColor(0x36) == Family::Brown && familyOfColor(0x07) == Family::Brown);
+          CHECK(familyOfColor(0x09) == Family::Green && familyOfColor(0x1A) == Family::Green && familyOfColor(0x2B) == Family::Green);
+          CHECK(familyOfColor(0x11) == Family::Blue && familyOfColor(0x22) == Family::Blue && familyOfColor(0x13) == Family::Blue && familyOfColor(0x2C) == Family::Blue);
+          { const uint8_t col[3] = {0x29, 0x17, 0x0F}; const int cnt[3] = {30, 10, 20};
+            CHECK(tileFamily(col, cnt) == Family::Green); }                                                   // the most pixels; the black outline does not vote
+          { const uint8_t col[3] = {0x29, 0x07, 0x0F}; const int cnt[3] = {5, 40, 12};                         // a curved green wall: mostly a dark brown outline
+            CHECK(tileFamily(col, cnt) == Family::Green); }                                                   // (dark colours are left out while a lighter one is there)
+          { const uint8_t col[3] = {0x09, 0x07, 0x0F}; const int cnt[3] = {3, 5, 2};
+            CHECK(tileFamily(col, cnt) == Family::Brown); }                                                   // all dark: they all vote
+          { const uint8_t col[3] = {0x29, 0x17, 0x10}; const int cnt[3] = {10, 10, 0};
+            CHECK(tileFamily(col, cnt) == Family::Green); }                                                   // a tie: green first
+          { const uint8_t col[3] = {0x29, 0x17, 0x10}; const int cnt[3] = {0, 0, 0}; CHECK(tileFamily(col, cnt) == Family::None); }
+          { const uint8_t col[3] = {0x22, 0x37, 0x0F}; const int cnt[3] = {40, 10, 14}; CHECK(tileFamily(col, cnt) == Family::Blue); }   // a shore tile that is mostly water
+          CHECK(groupOf(0x26, false) == Group::Ground && groupOf(0x9C, true) == Group::Ground && groupOf(0x00, true) == Group::Ground);   // plain ground, or a tile with no colour of its own
+          CHECK(groupOf(0xC4, false) == Group::Tree && groupOf(0xC7, false) == Group::Tree && groupOf(0xC8, false) == Group::Rock && groupOf(0xDF, false) == Group::Rock && groupOf(0xCE, false) == Group::Rock);
+          CHECK(groupOf(0x9C, false) == Group::Other && groupOf(0xA0, false) == Group::Other && groupOf(0xB4, false) == Group::Other && groupOf(0xE0, false) == Group::Other && groupOf(0x78, false) == Group::Other);   // statues, bushes, shores...: structures
+          CHECK(groupOf(0x24, false) == Group::Fixed && groupOf(0x70, false) == Group::Fixed && groupOf(0x88, false) == Group::Fixed && groupOf(0x74, false) == Group::Fixed && groupOf(0x85, false) == Group::Fixed);
+          CHECK(groupOf(0x90, false) == Group::Fixed && groupOf(0x89, false) == Group::Fixed && groupOf(0x98, false) == Group::Fixed && groupOf(0x99, false) == Group::Other && groupOf(0xBC, false) == Group::Fixed);
+          CHECK(fixedKind(0x24) == kEntrance && fixedKind(0x73) == kEntrance && fixedKind(0x88) == kEntrance && fixedKind(0x75) == kPath && fixedKind(0x86) == kSand && fixedKind(0x93) == kWater && fixedKind(0xBD) == kGrave);
+          CHECK(kindFor(Group::Rock, Family::Green) == kGreenWall && kindFor(Group::Rock, Family::Gray) == kGrayWall && kindFor(Group::Rock, Family::Brown) == kBrownWall && kindFor(Group::Rock, Family::None) == kBrownWall);
+          CHECK(kindFor(Group::Tree, Family::Green) == kGreenTree && kindFor(Group::Tree, Family::Gray) == kGrayTree && kindFor(Group::Tree, Family::Brown) == kBrownTree);
+          CHECK(kindFor(Group::Ground, Family::Gray) == kGrayGround && kindFor(Group::Ground, Family::Brown) == kGround && kindFor(Group::Ground, Family::Green) == kGround && kindFor(Group::Ground, Family::None) == kGround);
+          CHECK(kindFor(Group::Other, Family::Blue) == kWater && kindFor(Group::Other, Family::Green) == kGreenTree && kindFor(Group::Other, Family::Gray) == kGrayTree && kindFor(Group::Other, Family::Brown) == kBrownWall);
+          { int c[5] = {0, 3, 9, 1, 40};                                                                         // None, Brown, Green, Gray, Blue
+            CHECK(majorityOf(c) == Family::Green);                                                             // (blue never counts: water and shores are not walls)
+            int d[5] = {7, 4, 4, 0, 0}; CHECK(majorityOf(d) == Family::Green);                                 // a tie: green first
+            int e[5] = {7, 0, 0, 0, 3}; CHECK(majorityOf(e) == Family::None);
+            int f[5] = {0, 2, 0, 5, 0}; CHECK(majorityOf(f) == Family::Gray); }
+          CHECK(familyFor(Group::Rock, Family::Brown, Family::Green) == Family::Green);                         // a brown corner tile in a green screen: green
+          CHECK(familyFor(Group::Tree, Family::Brown, Family::Gray) == Family::Gray && familyFor(Group::Ground, Family::Brown, Family::Gray) == Family::Gray);
+          CHECK(familyFor(Group::Rock, Family::Brown, Family::None) == Family::Brown);                         // nothing to follow: its own
+          CHECK(familyFor(Group::Other, Family::Blue, Family::Green) == Family::Blue);                         // a shore stays blue
+          { const geomap::Kind k[4] = {kWater, kWater, kWater, kGround}; CHECK(squareOf(k) == kWater); }
+          { const geomap::Kind k[4] = {kGreenTree, kGround, kGround, kGround}; CHECK(squareOf(k) == kGround); }                // ground is the commonest
+          { const geomap::Kind k[4] = {kBrownTree, kBrownTree, kGround, kGround}; CHECK(squareOf(k) == kBrownTree); }          // a tie: the feature wins
+          { const geomap::Kind k[4] = {kBrownWall, kBrownWall, kGreenTree, kGreenTree}; CHECK(squareOf(k) == kBrownWall); }    // two features: the wall first
+          { const geomap::Kind k[4] = {kGrayGround, kGrayGround, kGround, kGround}; CHECK(squareOf(k) == kGrayGround); }       // gray ground beats plain on a tie
+          { const geomap::Kind k[4] = {kEntrance, kEntrance, kGround, kGround}; CHECK(squareOf(k) == kEntrance); }             // two entrance tiles: a cave mouth
+          { const geomap::Kind k[4] = {kEntrance, kGround, kGround, kGround}; CHECK(squareOf(k) == kGround); }                 // one: nothing
+          { const geomap::Kind k[4] = {kEntrance, kBrownWall, kBrownWall, kGround}; CHECK(squareOf(k) == kBrownWall); }
+          { const geomap::Kind k[4] = {kEntrance, kEntrance, kEntrance, kEntrance}; CHECK(squareOf(k) == kEntrance); }         // stairs
+          // colours: the adjustments, and each kind has its own flat colour
+          { auto sat = [](uint32_t v) { const int r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255, mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b)); return mx ? (mx - mn) * 100 / mx : 0; };
+            auto luma = [](uint32_t v) { return (v >> 16 & 255) + (v >> 8 & 255) + (v & 255); };
+            CHECK(sat(colorOf(kGreenTree)) > sat(colorOf(kGreenWall)) + 20);                                          // green trees: more saturated than green walls
+            CHECK((colorOf(kBrownTree) >> 16 & 255) > (colorOf(kBrownWall) >> 16 & 255) && (colorOf(kBrownTree) >> 8 & 255) > (colorOf(kBrownWall) >> 8 & 255));   // brown trees: lighter, more orange
+            CHECK(sat(colorOf(kSand)) > sat(colorOf(kGround)) + 20 && (colorOf(kSand) & 255) < (colorOf(kGround) & 255));   // sand: more yellow than the ground
+            CHECK(luma(colorOf(kGrayWall)) > luma(colorOf(kGrayGround)) + 100);                                       // gray walls: lighter than the gray ground
+            CHECK(sat(colorOf(kGrayGround)) == 0 && sat(colorOf(kGrayWall)) == 0);
+            CHECK(colorOf(kEntrance) == 0xFF000000u && colorOf((geomap::Kind)200) == colorOf(kGround));
+            for (int a = 0; a < kKinds; a++) for (int b = a + 1; b < kKinds; b++) CHECK(colorOf((geomap::Kind)a) != colorOf((geomap::Kind)b)); }   // (every kind is told apart)
+          // finishRoom: a desert turns its ground to sand; the foot of a waterfall is water
+          { auto room = std::make_unique<Room>();
+            for (int n = 0; n < kDesertSquares - 1; n++) room->sq[n][3] = kSand;
+            finishRoom(*room); CHECK(room->sq[10][10] == kGround && room->sq[0][3] == kSand);                        // one sand square short: still ground
+            room->sq[kDesertSquares - 1][3] = kSand; finishRoom(*room);
+            CHECK(room->sq[10][10] == kSand && room->sq[0][0] == kSand);                                             // a desert: all the ground is sand
+            room->sq[10][11] = kGrayGround; finishRoom(*room); CHECK(room->sq[10][11] == kGrayGround);               // (gray ground stays)
+            auto r2 = std::make_unique<Room>(); r2->sq[3][5] = kWater; r2->sq[4][5] = kEntrance; r2->sq[7][8] = kBrownWall; r2->sq[8][8] = kEntrance;
+            r2->sq[0][2] = kEntrance; r2->sq[5][2] = kEntrance; r2->sq[4][2] = kWater;
+            finishRoom(*r2);
+            CHECK(r2->sq[4][5] == kWater);                                                                           // water above: the waterfall cave is water
+            CHECK(r2->sq[8][8] == kEntrance && r2->sq[0][2] == kEntrance);                                           // a wall above, or the screen's top row: a real entrance
+            CHECK(r2->sq[5][2] == kWater); }
+        }
         // fullscreen: both stick clicks, once
         { PadState up, one, both; one.l3 = true; both.l3 = both.r3 = true;
           CHECK(!padFullscreenChord(up, one)); CHECK(padFullscreenChord(up, both)); CHECK(padFullscreenChord(one, both));

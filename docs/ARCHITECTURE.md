@@ -47,7 +47,7 @@ How each feature works inside (where / how / keys / tests, one section each): [I
 - `gamepad.*` the game-controller mapping (`PadState` -> NES buttons, dead zone; no SDL; main.cpp fills the `PadState`, opens/releases the pad on hot-plug)
 - `gamepad.*` also: trigger hysteresis, the right-stick flick detector, `HoldRepeat` (continuous zoom), the L3+R3 chord, `TapHold` (touchpad tap = minimap style, hold = peek)
 - `menu_input.*` B-item cycling (L2/R2, Q/E commands) and cross + A in the file select and the CONTINUE screen (no SDL)
-- `geomap.*` (in wide/) the terrain classes of the geography map and the squares / cells they make (no emulator); `widescreen_geomap.cpp` bakes every screen's squares from its tiles and draws the full-map peek
+- `geomap.*` (in wide/) the terrain kinds of the geography map (groups, families, colours, squares; no emulator); `widescreen_geomap.cpp` bakes every screen's squares from its tiles, draws the whole-map picture (the peek and the style 3 minimap)
 - `pad_feedback.*` rumble when health drops and the light colour from the hearts, worked out from RAM (no SDL; main.cpp carries it out)
 - `movie.*` the input-movie file format (checked on loading, no SDL)
 - `replay.*` + `replay_main.cpp` (`zelda-wide-replay`) plays a movie headless and hashes game and picture per frame, writes picture dumps

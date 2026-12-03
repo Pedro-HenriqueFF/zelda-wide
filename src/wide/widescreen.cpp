@@ -242,7 +242,7 @@ void Widescreen::renderCore(Nes& nes, double windowAspect, Canvas& out) {
         if (minimapStyle == 3 || peekMap) bakeGeos(nes, slot);
     }
     if (hudOn && !videoOff) addHudOverlay(nes, view, slot);
-    if (peekMap && view.inOverworld && !videoOff) { overlay.images.push_back(buildPeekMap(nes, view, slot)); overlay.dim = std::max(overlay.dim, 0.55f); }
+    if (peekMap && view.inOverworld && !videoOff) { overlay.images.push_back(buildGeoMap(nes, view, slot)); overlay.dim = std::max(overlay.dim, 0.55f); }
 
     if (gameOverScreen) {
         out.w = Ppu::W; out.h = Ppu::H;
