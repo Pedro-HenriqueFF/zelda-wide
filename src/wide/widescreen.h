@@ -237,6 +237,8 @@ public:
     static void glideAnimStep(int& counter, int& frame);      // one game frame of Link's animation counter (DEC; at 0 flip and reload 6)
     bool mazeFading() const { return mazePhase != 0; }                          // the mist closes, covers or lifts: the game waits (Session::stepFrame)
     bool keepScroll(const Nes& nes) const;                                      // the scroll to the next screen stays the game's own (from a maze room into itself)
+    bool dumpGeo(Nes& nes, const char* path);                                  // (Delete key) every screen's squares: kind and tile ids, palettes, entrance type; false until an overworld picture has been seen
+    bool mapPeekable(const ViewSnapshot& v) const { return v.inOverworld && v.kind != Kind::Cave; }       // (the whole map can be shown: the overworld, not inside a cave)
     bool geoReady(int room) const { return room >= 0 && room < (int)geoKeys.size() && geoKeys[room] >= 0; }   // (the geography map of this screen is baked)
     void bakeGeoForTest(Nes& nes, int room, const uint8_t* tiles) { bakeGeoTiles(nes, room, tiles); }   // (tests: bake from given tiles)
     void bakeGeoNowForTest(Nes& nes, int room) { bakeGeo(nes, room); }                                        // (tests: the real bake, with its own decode)
@@ -361,6 +363,7 @@ private:
     void bakeThumbs(Nes& nes, int slot);
     void bakeThumb(Nes& nes, int room);
     void bakeGeos(Nes& nes, int slot);
+    geomap::TileInfo geoTileInfo(Nes& nes, int room, uint8_t tile, bool isInner);   // what a tile is under the screen's outer / inner palette
     void bakeGeo(Nes& nes, int room);                       // decodes the screen as if its secret had never been found
     void bakeGeoTiles(Nes& nes, int room, const uint8_t* tiles);
     OverlayImage buildGeoMap(Nes& nes, const ViewSnapshot& view, int slot);   // the whole map: the peek, and (smaller) the minimap of style 3

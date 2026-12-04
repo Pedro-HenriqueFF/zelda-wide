@@ -196,6 +196,66 @@ void section13(Ctx& t) {
           CHECK(std::memcmp(&hidden, &sx.geoOf(0x23), sizeof hidden) == 0);                      // the map still shows the original tiles
           nes->ram[zelda::kWorldFlags + 0x23] = keepFlag; nes->cart.cpuWrite(0x6AFE + 0x23, 0);
           useSquare(0x10); nes->cart.patchPrg(0x218, 0); }                                       // back to the fake ROM's normal tiles
+        // The geography dump (Delete): every screen's squares as kind letter + the four tile ids, the palettes, the entrance type.
+        { const char* path = "geo_dump_test.txt"; namespace fs = std::filesystem; std::error_code ec; fs::remove(path, ec);
+          { auto fr_h = std::make_unique<Widescreen>(); fr_h->init(*nes, err); CHECK(!fr_h->dumpGeo(*nes, path)); CHECK(!fs::exists(path, ec)); }   // (no overworld picture seen yet: nothing)
+          CHECK(h.dumpGeo(*nes, path));
+          std::vector<std::string> lines; { std::ifstream in(path); std::string ln; while (std::getline(in, ln)) lines.push_back(ln); }
+          int rooms = 0, palettes = 0; size_t at = lines.size();
+          for (size_t i = 0; i < lines.size(); i++) {
+              if (lines[i].rfind("room ", 0) == 0) { rooms++; if (lines[i].rfind("room 22  ", 0) == 0) at = i; }
+              if (lines[i].rfind("palette ", 0) == 0) palettes++;
+          }
+          CHECK_EQ(rooms, 128); CHECK_EQ(palettes, 4);
+          CHECK(at + 12 <= lines.size());
+          if (at + 12 <= lines.size()) {
+              const int a = nes->cart.cpuRead(zelda::kAttrsA + 0x22) & 3, b = nes->cart.cpuRead(zelda::kAttrsB + 0x22) & 3, v = nes->cart.cpuRead(zelda::kAttrsB + 0x22) & 0xFC;
+              const std::string ent = v == 0 ? "none" : v < 0x40 ? "dungeon level " + std::to_string(v >> 2) : "cave type " + std::to_string(v >> 2);
+              const std::string want = "column 2 row 2  outer palette " + std::to_string(a) + "  inner palette " + std::to_string(b) + "  entrance: " + ent;
+              CHECK(lines[at].find(want) != std::string::npos);
+              uint8_t t[OverworldMap::TILES]; h.overworldMap().decodeRoom(nes->cart.cpuRead(zelda::kAttrsD + 0x22) & 0x7F, false, t);
+              int good = 0;
+              for (int sy = 0; sy < 11; sy++) {
+                  std::istringstream ls(lines[at + 1 + sy]); std::string cell; int sx = 0;
+                  while (ls >> cell) {
+                      if (sx < 16 && cell.size() == 9) {
+                          char hex[10]; std::snprintf(hex, sizeof hex, "%02X%02X%02X%02X", t[(sx * 2) * 22 + sy * 2], t[(sx * 2 + 1) * 22 + sy * 2], t[(sx * 2) * 22 + sy * 2 + 1], t[(sx * 2 + 1) * 22 + sy * 2 + 1]);
+                          good += cell[0] == ".,swpmghtoaxe"[h.geoOf(0x22).sq[sy][sx]] && cell.substr(1) == hex;
+                      }
+                      sx++;
+                  }
+                  CHECK_EQ(sx, 16);
+              }
+              CHECK_EQ(good, 16 * 11);                                                            // every cell: its kind and its tiles
+              bool tileLine = false; for (size_t i = at + 12; i < lines.size() && lines[i].rfind("room ", 0) != 0; i++) tileLine |= lines[i].rfind("  tile ", 0) == 0;
+              CHECK(tileLine);                                                                    // and what each tile was taken for
+          }
+          { uint8_t t[OverworldMap::TILES];                                                          // one square of each fixed kind: the letters of the table
+              h.overworldMap().decodeRoom(nes->cart.cpuRead(zelda::kAttrsD + 0x22) & 0x7F, false, t);
+              const uint8_t ids[6] = {0x26, 0xBC, 0x75, 0x85, 0x24, 0x90};                          // ground, grave, path, sand, entrance, water
+              for (int k = 0; k < 6; k++) for (int c = 0; c < 2; c++) for (int r = 0; r < 2; r++) { t[((k + 1) * 2 + c) * 22 + 1 * 2 + r] = 0x26; t[((k + 1) * 2 + c) * 22 + 2 * 2 + r] = ids[k]; }   // (ground above each: an entrance under water would be a waterfall)
+              h.bakeGeoForTest(*nes, 0x22, t);
+              CHECK(h.dumpGeo(*nes, path));
+              std::ifstream in3(path); std::string l3; std::vector<std::string> block;
+              while (std::getline(in3, l3)) { if (l3.rfind("room 22  ", 0) == 0) { for (int i = 0; i < 12 && std::getline(in3, l3); i++) block.push_back(l3); break; } }
+              const char want[6] = {'.', 'x', 'p', 's', 'e', 'w'};
+              CHECK_EQ((int)block.size(), 12);
+              if (block.size() == 12) { std::istringstream rs(block[2]); std::string cell; int sx = 0; int ok = 0;       // row 2 of the squares (block[0] is the first row)
+                  while (rs >> cell) { if (sx >= 1 && sx <= 6) ok += cell[0] == want[sx - 1]; sx++; }
+                  CHECK_EQ(ok, 6); }
+              h.bakeGeoNowForTest(*nes, 0x22); }
+          for (size_t i = 0; i < lines.size(); i++) if (lines[i].rfind("room 3C  ", 0) == 0) { CHECK(lines[i].find("column 12 row 3") != std::string::npos); break; }   // (column and row are not mixed up)
+          { const uint8_t keep = nes->cart.cpuRead(zelda::kAttrsB + 0x22);                              // the entrance type: dungeon levels below $40, caves from $40
+            const struct { int v; const char* text; } cases[] = {{0x00, "entrance: none"}, {0x04, "dungeon level 1"}, {0x0C, "dungeon level 3"}, {0x24, "dungeon level 9"}, {0x3C, "dungeon level 15"}, {0x40, "cave type 16"}, {0x50, "cave type 20"}};
+            for (const auto& c : cases) {
+                nes->cart.cpuWrite(zelda::kAttrsB + 0x22, (uint8_t)c.v);
+                CHECK(h.dumpGeo(*nes, path));
+                std::ifstream in2(path); std::string l2; bool found = false;
+                while (std::getline(in2, l2)) if (l2.rfind("room 22  ", 0) == 0) { found = l2.find(c.text) != std::string::npos; break; }
+                CHECK(found);
+            }
+            nes->cart.cpuWrite(zelda::kAttrsB + 0x22, keep); }
+          fs::remove(path, ec); }
         // The peek on a fresh instance (the minimap on style 2: the peek has to bake the geography itself): the whole map, big, over a
         // dimmed picture, only in the overworld and only while held.
         { auto pk_h = std::make_unique<Widescreen>(); Widescreen& pk = *pk_h; pk.init(*nes, err); pk.unfogAnim = false; pk.cloudShadow = false; pk.lighting = false; pk.viewHeight = 176;
@@ -220,6 +280,14 @@ void section13(Ctx& t) {
           CHECK(sawDot && sawNoDot);                                                        // it blinks
           setState(5, 0x23, 3); frames(pk, 2, aspect);                                      // in a dungeon: no peek (the game's own map)
           for (const OverlayImage& i : pk.overlay.images) CHECK(i.w != 260);
+          setState(0xB, 0x23); pk.minimapStyle = 2; nes->ram[0x15] = 0; frames(pk, 2, aspect);   // inside a cave: no peek, and the minimap stays
+          CHECK(findImg(pk.overlay, isPeek) == nullptr);
+          CHECK(findImg(pk.overlay, [](const OverlayImage& i) { return i.w == 132; }) != nullptr);
+          pk.minimapStyle = 3; frames(pk, 2, aspect);                                       // (style 3 there: no blinking dot either)
+          { const OverlayImage* cm = findImg(pk.overlay, isMini3); CHECK(cm != nullptr);
+            if (cm) { int red = 0; for (uint32_t v : cm->pixels) red += v == 0xFFFC2020; CHECK_EQ(red, 0); } }
+          pk.minimapStyle = 2; setState(5, 0x23); frames(pk, 2, aspect);
+          CHECK(findImg(pk.overlay, isPeek) != nullptr);                                    // and back outside: the peek is up again (the key is still held)
           setState(5, 0x23); frames(h, 2, aspect);
         }
         // Dungeons keep the game's own map.

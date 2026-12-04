@@ -278,7 +278,8 @@ int main(int argc, char** argv) {
                     case SDL_SCANCODE_PAGEUP: if (shadows.dump("shadow_debug.txt")) std::printf("shadow_debug.txt written: %s\n", shadows.summary().c_str()); break;
                     case SDL_SCANCODE_HOME:   wide.dumpWaterDebug("water_debug.txt"); std::printf("water_debug.txt written\n"); break;
                     case SDL_SCANCODE_DELETE: { std::ofstream bl("beyond_builtin.txt"); bl << beyond::builtinText(); }
-                              std::printf(wide.dumpEdges("edge_dump.txt") && wide.dumpSquares("squares.txt", "squares_sheet.bmp") ? "edge_dump.txt, squares.txt, squares_sheet.bmp and beyond_builtin.txt written\n" : "dumps: not available now\n"); break;
+                              std::printf(wide.dumpEdges("edge_dump.txt") && wide.dumpSquares("squares.txt", "squares_sheet.bmp") ? "edge_dump.txt, squares.txt, squares_sheet.bmp and beyond_builtin.txt written\n" : "dumps: not available now\n");
+                              std::printf(wide.dumpGeo(nes, "geo_dump.txt") ? "geo_dump.txt written (every screen's squares, tile ids and palettes)\n" : "geo_dump.txt: play on the overworld first\n"); break;
                     case SDL_SCANCODE_F11: toggleFullscreen(); break;
                     default: break;
                 }

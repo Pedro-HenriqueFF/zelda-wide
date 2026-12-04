@@ -28,6 +28,7 @@ squares.txt
 edge_dump.txt
 beyond_builtin.txt
 squares_sheet.bmp
+geo_dump.txt
 
 # Packaged milestones and other archives
 *.zip

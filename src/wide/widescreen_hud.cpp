@@ -169,7 +169,7 @@ void Widescreen::addHudOverlay(Nes& nes, const ViewSnapshot& view, int slot) {
     // although the overworld is still on screen, so look at what the PPU shows.
     const bool stairsFromOverworld = view.level != 0 && view.mode == kModeStairs && nametableShowsRoom(nes, view.room);
     for (const Piece& p : pieces) {
-        if (p.isMap && peekMap && view.inOverworld) continue;                  // the whole map is up: the minimap steps aside
+        if (p.isMap && peekMap && mapPeekable(view)) continue;                  // the whole map is up: the minimap steps aside
         if (p.isMap && (view.level == 0 || stairsFromOverworld) && minimapStyle != 0) {
             ViewSnapshot mv = view;
             if (stairsFromOverworld) mv.inOverworld = true;                     // the room id is still the overworld screen

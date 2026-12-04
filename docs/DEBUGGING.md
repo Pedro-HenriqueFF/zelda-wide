@@ -21,7 +21,7 @@ Environment: `ZW_THREADS=n` limits the worker threads (1 = single thread, the ea
 |---|---|---|
 | `Home` | `water_debug.txt` | water reflections wrong or missing: tile ids/flags of the screen, Link's data, grid totals |
 | `Page Up` | `shadow_debug.txt` | neighbour monsters wrong: state of every shadow, hand-off counters, the last 80 lifecycle events |
-| `Delete` | `edge_dump.txt`, `squares.txt`, `squares_sheet.bmp`, `beyond_builtin.txt` | the world beyond the map: border screens, the game's squares, the built-in rooms as an editable file |
+| `Delete` | `edge_dump.txt`, `squares.txt`, `squares_sheet.bmp`, `beyond_builtin.txt`, `geo_dump.txt` (every screen's map squares: kind letter and tile ids, the palettes, the entrance type) | the world beyond the map: border screens, the game's squares, the built-in rooms as an editable file |
 
 Press the key right while the problem is on screen (a screen change or a scroll moves on within a second).
 

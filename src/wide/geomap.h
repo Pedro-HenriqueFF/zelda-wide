@@ -24,6 +24,13 @@ struct Room { uint8_t sq[kSqRows][kSqCols] = {}; };             // a Kind per sq
 enum class Group { Ground, Rock, Tree, Other, Fixed };
 enum class Family { None, Brown, Green, Gray, Blue };
 
+// What the bake found out about one tile under one palette (also what the Delete dump prints).
+struct TileInfo {
+    Group group = Group::Ground; Family family = Family::None;
+    int n[4] = {};                       // pixels per palette entry (0 = the background)
+    uint8_t colors[3] = {};              // the NES colours of entries 1-3
+};
+
 // Overworld tiles the game warps through: $24 (black cave mouth), $88, $70-$73 (stairs) (`HandleWarpOW`, Z_05.asm 7350-7356).
 bool isEntranceTile(uint8_t tile);
 // `blank` = the tile has no colour of its own (every pixel is the background): that is ground too, like $26.
