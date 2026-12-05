@@ -2,6 +2,13 @@
 
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [docs/FEATURES.md](docs/FEATURES.md).
 
+## 124-132
+- Game controllers: a PS5 DualSense (USB or Bluetooth), DualShock 4, Xbox and Switch pads work, and a pad that disconnects and reconnects is picked up again. Cross / Square = A, Circle / Triangle = B, Create = Select, Options = Start. L1 / R1 zoom (hold for continuous zoom, also `+` / `-`), L2 / R2 (or `Q` / `E`) switch the B item without opening the inventory, a touchpad tap changes the minimap style, L3 + R3 is fullscreen, and flicking the right stick toggles fog, lights, cloud shadows and water effects.
+- Up / down and A move and choose in the file select and the CONTINUE / SAVE / RETRY screen (Select / Start still work).
+- A DualSense rumbles when Link is hurt and its light follows his hearts (`--no-pad-effects` turns both off; Bluetooth needs a setting SDL applies at start, see the README).
+- Map: minimap style 3 and a big map held with `M` (or the touchpad): the whole explored overworld as flat terrain colours, with the caves and dungeons you can see as black dots (secrets stay hidden after you open them). The big map hides the minimap and is off inside caves.
+- `Delete` also writes `geo_dump.txt` (every screen's map squares, tile ids and palettes) for reports about map colours.
+
 ## 123
 - Windows and Linux builds are published on the GitHub Releases page whenever a release tag `v<number>` is pushed (milestone tags `m<N>` publish nothing).
 - Project reorganised (no change to the game): `src/` and `tests/` in folders by layer, a layering check, `docs/` for all documents, a patch script for code reviews, a fuzz test of the ROM loader.

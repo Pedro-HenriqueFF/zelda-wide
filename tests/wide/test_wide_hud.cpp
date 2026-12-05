@@ -256,6 +256,44 @@ void section13(Ctx& t) {
             }
             nes->cart.cpuWrite(zelda::kAttrsB + 0x22, keep); }
           fs::remove(path, ec); }
+        // The hand-picked corrections (m132) through the bake, with controlled tile art: a brown structure tile and a shore tile.
+        { const int ids[3] = {0xA2, 0x78, 0x26}; uint8_t keepPal[32], keepChr[3][16];
+          for (int i = 0; i < 32; i++) keepPal[i] = nes->ppu.palette[i];
+          for (int k = 0; k < 3; k++) for (int b = 0; b < 16; b++) keepChr[k][b] = nes->cart.ppuRead((uint16_t)(ids[k] * 16 + b));
+          for (int sel = 0; sel < 4; sel++) { nes->ppu.palette[(sel << 2) | 1] = 0x17; nes->ppu.palette[(sel << 2) | 2] = 0x37; nes->ppu.palette[(sel << 2) | 3] = 0x29; }   // brown, tan, green
+          auto paint = [&](int tile, int rowsFirst, int firstEntry, int restEntry) {                // the first rows one entry, the rest another
+              for (int r = 0; r < 8; r++) {
+                  const int e = r < rowsFirst ? firstEntry : restEntry;
+                  nes->cart.ppuWrite((uint16_t)(tile * 16 + r), (e & 1) ? 0xFF : 0x00); nes->cart.ppuWrite((uint16_t)(tile * 16 + 8 + r), (e & 2) ? 0xFF : 0x00);
+              } };
+          paint(0x26, 0, 2, 2);                                    // the ground: all entry 2 (tan)
+          paint(0xA2, 6, 1, 2);                                    // a structure: 6 rows brown, 2 rows ground colour: brown on its own
+          paint(0x78, 8, 1, 1);                                    // a shore tile, brown on its own too
+          frames(h, 2, aspect);                                    // (the palette is read from a normal frame)
+          auto bake = [&](int room, auto plant) {
+              uint8_t t[OverworldMap::TILES]; for (auto& v : t) v = 0x26;
+              auto put = [&](int sx, int sy, uint8_t tile) { for (int c = 0; c < 2; c++) for (int r = 0; r < 2; r++) t[(sx * 2 + c) * 22 + sy * 2 + r] = tile; };
+              plant(put, t); h.bakeGeoForTest(*nes, room, t); };
+          auto plantAll = [&](auto put, uint8_t*) { put(3, 3, 0xA2); put(6, 3, 0x78); put(9, 3, 0xD8); put(11, 3, 0x24); };
+          bake(0x22, plantAll);                                    // a screen with no correction: the structure keeps what its colours say, the shore is still ground
+          { const geomap::Room& g = h.geoOf(0x22);
+            CHECK(g.sq[3][3] == geomap::kBrownWall); CHECK(g.sq[3][6] == geomap::kGround); CHECK(g.sq[3][9] == geomap::kBrownWall); CHECK(g.sq[3][11] == geomap::kEntrance); }
+          for (int room : {0x1F, 0x3C, 0x45, 0x10, 0x11, 0x12, 0x13, 0x70}) {                     // the corrected screens
+              const geomap::Kind want = geomap::structureKindOverride(room);
+              bake(room, plantAll);
+              const geomap::Room& g = h.geoOf(room);
+              CHECK(g.sq[3][3] == want);                                                           // the structure: the screen's kind
+              CHECK(g.sq[3][6] == geomap::kGround);                                                // the shore: ground
+              CHECK(g.sq[3][9] == geomap::kBrownWall);                                             // a wall (not a structure tile): untouched
+              CHECK(g.sq[3][11] == geomap::kEntrance && g.sq[5][5] == geomap::kGround);            // an entrance and plain ground: untouched
+          }
+          bake(0x45, [&](auto put, uint8_t* t) { (void)put; t[(3 * 2) * 22 + 3 * 2] = 0xA2; });   // one structure tile in a square is not a structure square
+          CHECK(h.geoOf(0x45).sq[3][3] == geomap::kGround);
+          bake(0x37, plantAll);                                                                    // room $37 has the same stump tiles but is not in the list
+          CHECK(h.geoOf(0x37).sq[3][3] == geomap::kBrownWall);
+          for (int i = 0; i < 32; i++) nes->ppu.palette[i] = keepPal[i];                           // put the fixture back as it was
+          for (int k = 0; k < 3; k++) for (int b = 0; b < 16; b++) nes->cart.ppuWrite((uint16_t)(ids[k] * 16 + b), keepChr[k][b]);
+          frames(h, 2, aspect); }
         // The peek on a fresh instance (the minimap on style 2: the peek has to bake the geography itself): the whole map, big, over a
         // dimmed picture, only in the overworld and only while held.
         { auto pk_h = std::make_unique<Widescreen>(); Widescreen& pk = *pk_h; pk.init(*nes, err); pk.unfogAnim = false; pk.cloudShadow = false; pk.lighting = false; pk.viewHeight = 176;

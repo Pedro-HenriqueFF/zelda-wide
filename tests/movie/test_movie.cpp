@@ -159,6 +159,12 @@ int main() {
             CHECK(sat(colorOf(kGrayGround)) == 0 && sat(colorOf(kGrayWall)) == 0);
             CHECK(colorOf(kEntrance) == 0xFF000000u && colorOf((geomap::Kind)200) == colorOf(kGround));
             for (int a = 0; a < kKinds; a++) for (int b = a + 1; b < kKinds; b++) CHECK(colorOf((geomap::Kind)a) != colorOf((geomap::Kind)b)); }   // (every kind is told apart)
+          // the hand-picked corrections (m132): shore tiles and the screens whose structures have a fixed kind
+          CHECK(!isShoreTile(0x77) && isShoreTile(0x78) && isShoreTile(0x7B) && isShoreTile(0x83) && !isShoreTile(0x84) && !isShoreTile(0x26));
+          CHECK(structureKindOverride(0x1F) == kGreenTree);                                                  // the trunks round the dungeon entrance of $1F
+          CHECK(structureKindOverride(0x3C) == kGreenWall && structureKindOverride(0x45) == kGreenWall);     // the structures round the entrances of $3C and $45: green mountain
+          for (int room : {0x10, 0x11, 0x12, 0x13, 0x70}) CHECK(structureKindOverride(room) == kBrownTree);  // the dead tree stumps
+          for (int room : {0x00, 0x0F, 0x14, 0x1E, 0x20, 0x37, 0x3B, 0x3D, 0x44, 0x46, 0x6F, 0x71, 0x7F}) CHECK(structureKindOverride(room) == kKinds);   // (every other screen: none; $37 has the same stump tiles)
           // finishRoom: a desert turns its ground to sand; the foot of a waterfall is water
           { auto room = std::make_unique<Room>();
             for (int n = 0; n < kDesertSquares - 1; n++) room->sq[n][3] = kSand;

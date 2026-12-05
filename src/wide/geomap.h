@@ -58,6 +58,15 @@ Kind kindFor(Group group, Family family);
 // water, walls, trees, sand, graves, paths, then ground).
 Kind squareOf(const Kind kinds[4]);
 
+// Hand-picked corrections, found with the Delete dump (m132). The palette cannot tell the ink of a structure from the ground colour it
+// is drawn on, so a few squares come out the wrong colour:
+// - the curved edge of the land at a river mouth or a lake corner (tiles $78-$83, the shore squares of the game) is ground;
+bool isShoreTile(uint8_t tile);
+// - the structure squares (two or more structure tiles) of some screens have a fixed kind: the trunks round the dungeon entrance of
+//   screen $1F are green trees, the structures round the entrances of $3C and $45 are green mountain (green wall), the dead tree
+//   stumps of screens $10-$13 and $70 are brown trees. kKinds: no correction.
+Kind structureKindOverride(int room);
+
 // What needs the whole screen: desert ground becomes sand, and an entrance with water straight above it (the foot of a waterfall)
 // is water too.
 void finishRoom(Room& room);

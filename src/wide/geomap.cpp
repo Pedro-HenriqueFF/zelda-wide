@@ -39,6 +39,17 @@ Kind fixedKind(uint8_t t) {
     return kWater;                                             // $89-$98
 }
 
+bool isShoreTile(uint8_t t) { return t >= 0x78 && t <= 0x83; }
+
+Kind structureKindOverride(int room) {
+    switch (room) {
+        case 0x1F: return kGreenTree;
+        case 0x3C: case 0x45: return kGreenWall;
+        case 0x10: case 0x11: case 0x12: case 0x13: case 0x70: return kBrownTree;
+        default: return kKinds;
+    }
+}
+
 Family familyOfColor(uint8_t nes) {
     const int hue = nes & 0x0F;
     if (hue == 0 || hue >= 0x0D) return Family::Gray;

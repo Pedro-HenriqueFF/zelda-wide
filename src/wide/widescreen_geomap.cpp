@@ -61,17 +61,22 @@ void Widescreen::bakeGeoTiles(Nes& nes, int room, const uint8_t* tiles) {
             }
     if (geos.empty()) { geos.resize(kRooms); geoKeys.assign(kRooms, -1); }
     Room& g = geos[room];
+    const geomap::Kind fixedOverride = structureKindOverride(room);
     for (int sy = 0; sy < kSqRows; sy++)
         for (int sx = 0; sx < kSqCols; sx++) {
             const bool in = innerSq(sx, sy); const int sel = in ? inner : outer;
-            geomap::Kind kinds[4];
+            geomap::Kind kinds[4]; int other = 0, shore = 0;
             for (int i = 0; i < 4; i++) {
                 const uint8_t t = tileAt(sx, sy, i); const Info f = infoOf(t, in);
+                shore += isShoreTile(t);
+                other += f.group == Group::Other;
                 if (f.group == Group::Fixed) { kinds[i] = fixedKind(t); continue; }
                 const int gi = f.group == Group::Ground ? 0 : f.group == Group::Rock ? 1 : f.group == Group::Tree ? 2 : 0;
                 kinds[i] = kindFor(f.group, familyFor(f.group, f.family, majorityOf(fam[sel][gi])));
             }
             g.sq[sy][sx] = squareOf(kinds);
+            if (shore >= 2) g.sq[sy][sx] = kGround;                              // the curved edge of the land: ground, not a brown wall
+            else if (other >= 2 && fixedOverride != kKinds) g.sq[sy][sx] = fixedOverride;   // this screen's structures have a kind of their own
         }
     finishRoom(g);
     geoKeys[room] = geoKey(nes, room);
