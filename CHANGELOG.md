@@ -2,6 +2,9 @@
 
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [docs/FEATURES.md](docs/FEATURES.md).
 
+## 133
+- Code review of the controller and map work (no change you can see). A DualSense that is switched off and on again gets its light colour back at once.
+
 ## 124-132
 - Game controllers: a PS5 DualSense (USB or Bluetooth), DualShock 4, Xbox and Switch pads work, and a pad that disconnects and reconnects is picked up again. Cross / Square = A, Circle / Triangle = B, Create = Select, Options = Start. L1 / R1 zoom (hold for continuous zoom, also `+` / `-`), L2 / R2 (or `Q` / `E`) switch the B item without opening the inventory, a touchpad tap changes the minimap style, L3 + R3 is fullscreen, and flicking the right stick toggles fog, lights, cloud shadows and water effects.
 - Up / down and A move and choose in the file select and the CONTINUE / SAVE / RETRY screen (Select / Start still work).

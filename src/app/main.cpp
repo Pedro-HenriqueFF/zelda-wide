@@ -227,7 +227,6 @@ int main(int argc, char** argv) {
     SDL_Texture* mistTex = nullptr; int mistTexW = 0, mistTexH = 0;      // the maze's mist: one window-sized layer, stretched smoothly over everything
 
     SDL_GameController* pad = openFirstPad();
-    SDL_GameController* padLit = nullptr;                      // the pad whose light was last set
     PadState padBefore;
     HoldRepeat zoomOutRepeat, zoomInRepeat;                    // + / - and L1 / R1 zoom steadily while held
     FlickDetector rightFlick;
@@ -285,14 +284,14 @@ int main(int argc, char** argv) {
                 }
                 if (cmd != Session::kCmdNone) { if (recording) movie.recordCommand(cmd); session.command(cmd); }
             } else if (e.type == SDL_CONTROLLERDEVICEADDED) {
-                if (!pad) pad = openFirstPad();
+                if (!pad) { pad = openFirstPad(); feedback.resendLight(); }     // (a new pad: tell it the light colour again)
             } else if (e.type == SDL_CONTROLLERDEVICEREMOVED) {
                 // A pad that switched off or lost its Bluetooth link (a DualSense does this) must be let go, or the next
                 // connection would never be picked up; another connected pad takes over.
                 if (pad && !SDL_GameControllerGetAttached(pad)) {
                     std::printf("Controller disconnected\n");
                     SDL_GameControllerClose(pad);
-                    pad = openFirstPad();
+                    pad = openFirstPad(); feedback.resendLight();
                 }
             }
         }
@@ -335,7 +334,6 @@ int main(int argc, char** argv) {
         session.stepFrame(input);
         {   // rumble when Link is hurt, the light follows his hearts (nothing of it is recorded: it changes neither game nor picture)
             const PadFeedback fb = feedback.update(nes);
-            if (pad != padLit) { padLit = pad; feedback.resendLight(); }
             if (pad && !optNoPadEffects) {
                 if (fb.rumble && SDL_GameControllerRumble(pad, fb.low, fb.high, (Uint32)fb.ms) != 0 && !warnedRumble) { warnedRumble = true; std::printf("Controller rumble failed: %s\n", SDL_GetError()); }
 #if SDL_VERSION_ATLEAST(2, 0, 14)

@@ -298,6 +298,7 @@ int main() {
           setHearts(3, 2, 0xFF, zelda::kModePlay);
           CHECK_EQ(healthUnits(nes), 765); CHECK_EQ(maxHealthUnits(nes), 765);
           CHECK(heartsValid(zelda::kModePlay) && heartsValid(zelda::kModeScroll) && heartsValid(zelda::kModeCave) && heartsValid(zelda::kModeDeath));
+          CHECK(heartsValid(zelda::kModeEnter) && heartsValid(zelda::kModeCellar) && heartsValid(zelda::kModeShortcut) && heartsValid(zelda::kModeStairs));
           CHECK(!heartsValid(zelda::kModeTitle) && !heartsValid(zelda::kModeFileSelect) && !heartsValid(zelda::kModeContinue) && !heartsValid(zelda::kModeEndLevel));
           PadFeedbackTracker t;
           PadFeedback f = t.update(nes);

@@ -289,6 +289,11 @@ void section13(Ctx& t) {
           }
           bake(0x45, [&](auto put, uint8_t* t) { (void)put; t[(3 * 2) * 22 + 3 * 2] = 0xA2; });   // one structure tile in a square is not a structure square
           CHECK(h.geoOf(0x45).sq[3][3] == geomap::kGround);
+          bake(0x45, [&](auto put, uint8_t* t) { (void)put; t[(3 * 2) * 22 + 3 * 2] = 0xA2; t[(3 * 2) * 22 + 3 * 2 + 1] = 0xA2; });   // two structure tiles are one
+          CHECK(h.geoOf(0x45).sq[3][3] == geomap::structureKindOverride(0x45));
+          bake(0x22, [&](auto put, uint8_t* t) { (void)put; t[(3 * 2) * 22 + 3 * 2] = 0x78; t[(3 * 2) * 22 + 3 * 2 + 1] = 0x78;       // two shore tiles make a shore square (ground),
+                                                 t[(6 * 2) * 22 + 3 * 2] = 0x78; });                                                     // one alone is still ground, whatever its colours say
+          CHECK(h.geoOf(0x22).sq[3][3] == geomap::kGround && h.geoOf(0x22).sq[3][6] == geomap::kGround);
           bake(0x37, plantAll);                                                                    // room $37 has the same stump tiles but is not in the list
           CHECK(h.geoOf(0x37).sq[3][3] == geomap::kBrownWall);
           for (int i = 0; i < 32; i++) nes->ppu.palette[i] = keepPal[i];                           // put the fixture back as it was
