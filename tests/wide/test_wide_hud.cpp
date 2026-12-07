@@ -308,6 +308,8 @@ void section13(Ctx& t) {
           for (const OverlayImage& i : pk.overlay.images) CHECK(i.w != 260);                // not held: no big map
           CHECK(!pk.geoReady(0x23));                                                         // and nothing baked for it
           pk.peekMap = true; frames(pk, 4, aspect); plantGeoTiles(pk);
+          { Tuning td; td.peek_dim = 0.8f; pk.applyTuning(td, false); frames(pk, 2, aspect); CHECK(pk.overlay.dim >= 0.8f);      // the settings file: how dark the game goes
+            pk.applyTuning(Tuning(), false); frames(pk, 2, aspect); CHECK(pk.overlay.dim < 0.8f); }
           bool sawDot = false, sawNoDot = false;
           for (int f = 0; f < 4; f++) {
               nes->ram[0x15] = (f & 1) ? 0x10 : 0x00; frames(pk, 2, aspect);

@@ -6,6 +6,13 @@
 #include "core/nes.h"
 #include <cstdint>
 
+// The rumble numbers as the player set them (settings file); main.cpp fills this in, the tests keep the defaults.
+struct PadFeel {
+    int base = 0x4000, step = 0x1800;        // strength (of 65535): the lowest, and the addition per half heart lost
+    int ms = 150, msStep = 40, deathMs = 600; // length: the shortest, the addition per half heart, and at death
+};
+inline PadFeel gPadFeel;
+
 struct PadFeedback {
     bool rumble = false;                    // start a rumble now
     uint16_t low = 0, high = 0;             // motor strengths (SDL_GameControllerRumble)

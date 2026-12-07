@@ -21,8 +21,7 @@ Zone zoneOf(int tx, int ty) {
 }
 
 Fade fadeFor(int mode) {
-    static const Fade modes[kFadeModes] = {{0.5f, 3.5f}, {1.0f, 3.5f}, {0.f, 0.f}};
-    return modes[mode < 0 || mode >= kFadeModes ? 1 : mode];
+    return gFadeModes[mode < 0 || mode >= kFadeModes ? 1 : mode];
 }
 const char* fadeName(int mode) {
     static const char* names[kFadeModes] = {"land 0.5 + sea 3.5 screens", "land 1 + sea 3.5 screens", "no fade (the extension goes on to the end of its band)"};
@@ -35,8 +34,8 @@ float landReach(const Fade& f, int wx, int wy) {
     float a = 1e9f;                                            // distance to the seam in pixels
     if (wy < 0 && wx < 14 * 256) a = (float)(14 * 256 - wx);
     else if (wy >= kMapTilesH * 8 && wx < kPatchFirstCol * 256) a = (float)(kPatchFirstCol * 256 - wx);
-    if (a >= kSeamWidth) return f.land;
-    const float u = (kSeamWidth - a) / kSeamWidth;              // 0 where the land's own reach applies, 1 at the seam
+    if (a >= gSeamWidth) return f.land;
+    const float u = (gSeamWidth - a) / gSeamWidth;              // 0 where the land's own reach applies, 1 at the seam
     return f.land + (std::max(f.sea, f.land) - f.land) * (1.f - std::sqrt(std::max(0.f, 1.f - u * u)));
 }
 }

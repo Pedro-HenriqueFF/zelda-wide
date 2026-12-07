@@ -3,24 +3,7 @@
 
 namespace geomap {
 
-uint32_t colorOf(Kind k) {
-    static const uint32_t kColors[kKinds] = {
-        0xFFF8D8A0,   // ground
-        0xFF686868,   // gray ground
-        0xFFF0CC50,   // sand: yellower than the ground
-        0xFF2038EC,   // water
-        0xFFC8B070,   // path
-        0xFF784A14,   // brown wall
-        0xFF4E7A38,   // green wall
-        0xFFA0A0A0,   // gray wall
-        0xFF1C8C24,   // green trees: more saturated than the green wall
-        0xFF9C5A18,   // brown trees: a little orange, like autumn leaves
-        0xFF8C8CA8,   // gray trees
-        0xFF8C8C98,   // graves
-        0xFF000000,   // entrance
-    };
-    return kColors[k < kKinds ? k : kGround];
-}
+uint32_t colorOf(Kind k) { return gKindColors[k < kKinds ? k : kGround]; }
 
 bool isEntranceTile(uint8_t t) { return t == 0x24 || t == 0x88 || (t >= 0x70 && t <= 0x73); }
 

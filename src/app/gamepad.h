@@ -23,6 +23,15 @@ constexpr int kPadDeadZone = 12000;      // left stick: about 37% of the travel
 constexpr int kTriggerPress = 16000, kTriggerRelease = 8000;      // a trigger (0..32767) counts as pressed past the first, released below the second
 constexpr int kFlickPress = 24000, kFlickRelease = 8000;          // right stick: a flick is a push past about 73%; it re-arms near the centre
 
+// The numbers above and the repeat / hold timings as the player set them (settings file); main.cpp fills this in, the tests keep the defaults.
+struct PadLimits {
+    int deadZone = kPadDeadZone, triggerPress = kTriggerPress, triggerRelease = kTriggerRelease, flickPress = kFlickPress, flickRelease = kFlickRelease;
+    int holdDelay = 12, holdEvery = 2;      // zoom keys: frames before the repeat starts, then one action every holdEvery frames
+    int tapHold = 15;                        // touchpad: frames of holding before a tap becomes a hold
+    bool swapAB = false;                     // south / west = B and east / north = A instead
+};
+inline PadLimits gPadLimits;
+
 // The NES buttons (BTN_* of core/nes.h) the pad presses. Opposite directions are NOT cancelled here (the caller does it for
 // the keyboard and the pad together).
 uint8_t padButtons(const PadState& p);

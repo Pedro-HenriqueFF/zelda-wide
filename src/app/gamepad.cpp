@@ -4,18 +4,18 @@
 
 uint8_t padButtons(const PadState& p) {
     uint8_t b = 0;
-    if (p.south || p.west) b |= BTN_A;
-    if (p.east || p.north) b |= BTN_B;
+    if (p.south || p.west) b |= gPadLimits.swapAB ? BTN_B : BTN_A;
+    if (p.east || p.north) b |= gPadLimits.swapAB ? BTN_A : BTN_B;
     if (p.back)  b |= BTN_SELECT;
     if (p.start) b |= BTN_START;
-    if (p.up || p.stickY < -kPadDeadZone)    b |= BTN_UP;
-    if (p.down || p.stickY > kPadDeadZone)   b |= BTN_DOWN;
-    if (p.left || p.stickX < -kPadDeadZone)  b |= BTN_LEFT;
-    if (p.right || p.stickX > kPadDeadZone)  b |= BTN_RIGHT;
+    if (p.up || p.stickY < -gPadLimits.deadZone)    b |= BTN_UP;
+    if (p.down || p.stickY > gPadLimits.deadZone)   b |= BTN_DOWN;
+    if (p.left || p.stickX < -gPadLimits.deadZone)  b |= BTN_LEFT;
+    if (p.right || p.stickX > gPadLimits.deadZone)  b |= BTN_RIGHT;
     return b;
 }
 
-bool triggerHeld(bool wasDown, int axis) { return wasDown ? axis > kTriggerRelease : axis > kTriggerPress; }
+bool triggerHeld(bool wasDown, int axis) { return wasDown ? axis > gPadLimits.triggerRelease : axis > gPadLimits.triggerPress; }
 
 PadState padPressed(const PadState& before, const PadState& now) {
     PadState r;
@@ -32,8 +32,8 @@ bool padFullscreenChord(const PadState& before, const PadState& now) {
 
 Flick FlickDetector::update(int x, int y) {
     const int ax = std::abs(x), ay = std::abs(y);
-    if (!armed) { if (ax < kFlickRelease && ay < kFlickRelease) armed = true; return Flick::None; }
-    if (ax < kFlickPress && ay < kFlickPress) return Flick::None;
+    if (!armed) { if (ax < gPadLimits.flickRelease && ay < gPadLimits.flickRelease) armed = true; return Flick::None; }
+    if (ax < gPadLimits.flickPress && ay < gPadLimits.flickPress) return Flick::None;
     armed = false;
     if (ax >= ay) return x > 0 ? Flick::Right : Flick::Left;
     return y > 0 ? Flick::Down : Flick::Up;
@@ -43,12 +43,12 @@ bool HoldRepeat::update(bool down) {
     if (!down) { held = 0; return false; }
     const int n = held++;
     if (n == 0) return true;
-    return n >= kDelay && (n - kDelay) % kEvery == 0;
+    return n >= gPadLimits.holdDelay && (n - gPadLimits.holdDelay) % gPadLimits.holdEvery == 0;
 }
 
 Tap TapHold::update(bool down) {
     if (down) {
-        if (++frames == kHoldFrames) { holding = true; return Tap::HoldStart; }
+        if (++frames == gPadLimits.tapHold) { holding = true; return Tap::HoldStart; }
         return Tap::None;
     }
     const bool wasHolding = holding, wasDown = frames > 0;

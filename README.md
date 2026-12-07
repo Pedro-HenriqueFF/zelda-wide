@@ -10,7 +10,7 @@ A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to p
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
 
-Current version: **milestone 133**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
+Current version: **milestone 134**. Windows and Linux builds of each release are on the [Releases](https://github.com/Pedro-HenriqueFF/zelda-wide/releases) page. Playable start to finish except for sound (not implemented).
 
 ## What it does
 
@@ -87,6 +87,8 @@ On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down mov
 | `N` | neighbour screens running on/off (default on) |
 | `Insert` | the NES's own sprite limits and slowdown on/off |
 | `` ` `` | fast-forward while held |
+
+`PrintScreen` saves the window as a BMP (`screenshot_<date>_<time>.bmp`). Settings (start-up switches, light, clouds, water, map colours, controller numbers) live in an optional `<rom>.settings.txt` that is read again whenever you save it; `Delete` writes a template with every setting, its default and range (see [FEATURES.md](docs/FEATURES.md), *Settings file*).
 
 More keys (debug dumps with `Home`, `Page Up` and `Delete`) and the command line options (`--no-wide`, `--no-fog`, `--no-pad-effects`, `--trace`, `--perf`, `--record`) are in [FEATURES.md](docs/FEATURES.md) and [docs/DEBUGGING.md](docs/DEBUGGING.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 

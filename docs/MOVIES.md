@@ -26,7 +26,7 @@ powershell -ExecutionPolicy Bypass -File tools\windows\win-record.ps1 -Rom $rom 
 This starts the game and writes `movies\border-walk.zwm` (the folder is created). Play, then close the window; the console says `Movie of N frames written`. The file is also saved every 10 seconds. The same without the script: `build\Release\zelda_wide.exe --record movies\border-walk.zwm $rom`.
 
 - A movie starts at the title screen, so the keys you press to load your file are part of it. Do only what you want to test; 30-90 seconds is plenty.
-- If you edit `<rom>.beyond.txt` while recording, that is not recorded.
+- If you edit `<rom>.beyond.txt` while recording, that is not recorded. The same goes for `<rom>.settings.txt`: the movie stores the settings text it started with, and changes made while recording are ignored (the program says so).
 
 ## 2. Check that it replays the same
 

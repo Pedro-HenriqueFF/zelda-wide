@@ -39,7 +39,7 @@ void Widescreen::render(Nes& nes, double windowAspect, Canvas& out) {
 // The maze's presentation: dimmed, with a waving gray haze (the mist of the transitions is a layer over the whole window, see render()).
 void Widescreen::applyMazeFx(Canvas& c) {
     if (mazePhase == 2) { mistP = 1.0f - (float)mazeT / kMazeMistOut; if (++mazeT >= kMazeMistOut) { mazePhase = 0; mazeT = 0; mistP = 0.0f; } }
-    if (mazeShown) mist.haze(c.pixels.data(), c.w, c.h, topBand, mistTick, wd::kMazeDim, wd::kMazeHaze);
+    if (mazeShown) mist.haze(c.pixels.data(), c.w, c.h, topBand, mistTick, tune.maze_dim, tune.maze_haze);
 }
 
 void Widescreen::renderCore(Nes& nes, double windowAspect, Canvas& out) {
@@ -242,7 +242,7 @@ void Widescreen::renderCore(Nes& nes, double windowAspect, Canvas& out) {
         if (minimapStyle == 3 || peekMap) bakeGeos(nes, slot);
     }
     if (hudOn && !videoOff) addHudOverlay(nes, view, slot);
-    if (peekMap && mapPeekable(view) && !videoOff) { overlay.images.push_back(buildGeoMap(nes, view, slot)); overlay.dim = std::max(overlay.dim, 0.55f); }
+    if (peekMap && mapPeekable(view) && !videoOff) { overlay.images.push_back(buildGeoMap(nes, view, slot)); overlay.dim = std::max(overlay.dim, tune.peek_dim); }
 
     if (gameOverScreen) {
         out.w = Ppu::W; out.h = Ppu::H;

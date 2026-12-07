@@ -9,7 +9,7 @@
 
 struct Movie {
     static constexpr uint32_t kMagic = 0x314D575A;            // "ZWM1"
-    static constexpr uint8_t kVersion = 1;
+    static constexpr uint8_t kVersion = 2;                  // 2: adds the settings text (version 1 files are still read)
     enum Flag : uint8_t { kNoWide = 1, kNoFog = 2 };          // the command line options of the recorded run
     enum EventKind : uint8_t { kEvCommand = 1, kEvAspect = 2, kEvWindow = 3 };   // command: before the frame runs (value = Session::Command); aspect: from this frame's picture on (value = 1000 x width / height); window: the window's height in pixels (only used to draw the overlay in picture dumps; it does not change any hash)
     struct Event { uint32_t frame = 0; uint8_t kind = 0; int32_t value = 0; };
@@ -20,6 +20,7 @@ struct Movie {
     std::vector<uint8_t> save;                                // battery RAM at the start (the .sav), empty = a fresh game
     std::vector<uint8_t> fog;                                 // the .fog file at the start, empty = none
     std::vector<uint8_t> beyond;                              // the .beyond.txt at the start, empty = the built-in rooms
+    std::vector<uint8_t> settings;                            // the <rom>.settings.txt at the start, empty = the defaults
     std::vector<uint8_t> buttons;                             // one byte (BTN_* bits) per frame
     std::vector<Event> events;                                // sorted by frame
 

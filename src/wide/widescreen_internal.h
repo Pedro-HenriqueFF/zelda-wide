@@ -26,7 +26,6 @@ inline bool slotIsShot(const uint8_t* ram, int s) {
     const bool monsterShot = ty >= zelda::kTypeFirstProjectile && ty <= zelda::kTypeLastProjectile && ty != zelda::kTypeFireballA && ty != zelda::kTypeFireballB && ty != 0x5A;   // ($5A: no object has it)
     return s == zelda::kSlotSword || s == zelda::kSlotShot || s == zelda::kSlotBoomerang || s == zelda::kSlotLastWeapon || (s >= 1 && s <= zelda::kLastMonsterSlot && monsterShot);
 }
-constexpr int kMazeDim = 120, kMazeHaze = 70;                    // the maze's presentation (tuned by feel): the dimming (of 256) and the waving haze's strength
 constexpr int kMistLayerH = 270, kMistLayerMinW = 256, kMistLayerMaxW = 960;   // the transitions' mist: one window-shaped layer, stretched over everything by main.cpp
 bool isWaterTile(uint8_t t);                           // widescreen_water.cpp: overworld water tile (not the walkable specials)
 constexpr int ROOM_W = 256, ROOM_H = 176, HUD_H = 64, FRAME_H = 240;

@@ -8,6 +8,7 @@
 #include "app/movie.h"
 #include "app/gamepad.h"
 #include "app/pad_feedback.h"
+#include "app/replay.h"
 #include "game/zelda_ram.h"
 #include <SDL.h>
 #include <cstdio>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -117,6 +119,22 @@ static uint8_t readInput(const PadState* pad) {
     return b;
 }
 
+// PrintScreen: the window as the player sees it (the picture with its boxes, HUD and dim) as a BMP in the current folder.
+static constexpr double kSpikeMs = 17.5;            // a frame that works longer than this misses its 16.6 ms slot
+static void saveScreenshot(const Canvas& canvas, const Overlay& ov, int winW, int winH) {
+    char name[64]; const std::time_t t = std::time(nullptr); std::tm tmv{};
+#ifdef _WIN32
+    localtime_s(&tmv, &t);
+#else
+    localtime_r(&t, &tmv);
+#endif
+    std::strftime(name, sizeof name, "screenshot_%Y%m%d_%H%M%S.bmp", &tmv);
+    std::string path = name;
+    for (int n = 2; std::ifstream(path).good() && n < 100; n++) path = std::string(name).insert(std::strlen(name) - 4, "_" + std::to_string(n));   // (two in one second)
+    if (winW <= 0 || winH <= 0) { std::printf("Screenshot: the window has no size yet\n"); return; }
+    std::printf(writeBmp(path, composeWindow(canvas, ov, 0, winW, winH)) ? "Screenshot written: %s\n" : "Could not write %s\n", path.c_str());
+}
+
 int main(int argc, char** argv) {
     std::string romPath, recordPath;
     bool optNoWide = false, optNoFog = false, optNoPadEffects = false, optVerify = false, optTrace = false;
@@ -156,8 +174,24 @@ int main(int argc, char** argv) {
             std::printf("Widescreen ready. F2 = fog of war, F3 = widescreen, F4 or +/- = zoom.\n");
         }
     }
-    if (optNoWide) wide.enabled = false;
-    if (optNoFog) wide.fog = false;
+    const bool wideOk = wide.enabled;                 // (false: the compositor could not start; no setting may turn it on)
+    const std::string settingsPath = savePath.substr(0, savePath.size() - 4) + ".settings.txt";   // optional: the numbers and start-up switches (util/tuning.h)
+    Tuning tuneNow;
+    std::string settingsText;                         // the text of the file as last applied (a movie stores it)
+    auto readSettings = [&]() { std::ifstream f(settingsPath, std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); };
+    auto applySettings = [&](const std::string& text, bool announce) {
+        Tuning t; std::vector<std::string> warnings;
+        const bool ok = tuning::parse(text, t, warnings);
+        for (const std::string& w : warnings) std::printf("%s: %s\n", settingsPath.c_str(), w.c_str());
+        if (!ok) return;
+        tuneNow = t; settingsText = text;
+        Session::applyTuning(wide, shadows, t, true);
+        if (!wideOk || optNoWide) wide.enabled = false;               // (the command line options and a failed start win over the file)
+        if (optNoFog) wide.fog = false;
+        if (announce) std::printf("%s %s\n", settingsPath.c_str(), text.empty() ? "is empty or missing: the defaults are used" : "loaded");
+    };
+    applySettings(readSettings(), false);
+    if (!tuneNow.pad_effects) optNoPadEffects = true;
     wide.verify = optVerify;
     wide.trace = optTrace;
     Session session(nes, wide, shadows);
@@ -171,6 +205,7 @@ int main(int argc, char** argv) {
         if (nes.cart.hasBattery()) movie.save = nes.cart.saveRam();
         movie.fog = readFile(fogPath);
         movie.beyond = readFile(savePath.substr(0, savePath.size() - 4) + ".beyond.txt");
+        movie.settings.assign(settingsText.begin(), settingsText.end());
         if (movie.saveFile(recordPath)) std::printf("Recording the input to %s (written every 10 s and when the window closes)\n", recordPath.c_str());
         else { std::fprintf(stderr, "Cannot write %s: not recording\n", recordPath.c_str()); recording = false; }
     }
@@ -191,6 +226,7 @@ int main(int argc, char** argv) {
 
     SDL_Window* win = SDL_CreateWindow("Zelda Wide", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        1280, 720, SDL_WINDOW_RESIZABLE);
+    if (win && tuneNow.fullscreen) SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
     SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED) : nullptr;
     if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!win || !ren) { std::fprintf(stderr, "Window/renderer failed: %s\n", SDL_GetError()); return 1; }
@@ -243,10 +279,24 @@ int main(int argc, char** argv) {
     Uint64 next = SDL_GetPerformanceCounter();
     Uint64 fpsMark = next;
     int fpsFrames = 0;
-    Uint64 lastSave = next, lastBeyond = next, lastMovie = next;
+    Uint64 lastSave = next, lastBeyond = next, lastSettings = next, lastMovie = next;
+    bool shotRequested = false;                        // PrintScreen was pressed: saved after this frame's picture is made
+    bool settingsNoted = false;                        // the "changed while recording" note was printed
     bool running = true;
 
+    // --perf: frames that took longer than the 60 fps budget, with where in a screen change they fell (<rom>.perf_spikes.txt): a stall in the middle of a
+    // scroll shows as "+37 since the screen change" with the stage that ate the time.
+    std::vector<std::string> spikes; std::string spikeFile = savePath.substr(0, savePath.size() - 4) + ".perf_spikes.txt";
+    double stageAtStart[perf::kStages] = {}; int perfFrame = 0, sinceChange = 0, lastScreen = -2, lastMode = -1; bool spikesDirty = false;
+    auto flushSpikes = [&]() {
+        if (!spikesDirty) return;
+        spikesDirty = false;
+        std::ofstream sf(spikeFile); sf << "Frames over " << kSpikeMs << " ms of work (not counting the wait for the next frame), newest last. 'since change' = frames since the screen or the game mode changed.\n";
+        for (const std::string& l : spikes) sf << l << "\n";
+    };
     while (running) {
+        const Uint64 frameT0 = SDL_GetPerformanceCounter();
+        if (perf::enabled) std::copy(perf::total, perf::total + perf::kStages, stageAtStart);
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) running = false;
@@ -277,9 +327,12 @@ int main(int argc, char** argv) {
                     case SDL_SCANCODE_PAGEUP: if (shadows.dump("shadow_debug.txt")) std::printf("shadow_debug.txt written: %s\n", shadows.summary().c_str()); break;
                     case SDL_SCANCODE_HOME:   wide.dumpWaterDebug("water_debug.txt"); std::printf("water_debug.txt written\n"); break;
                     case SDL_SCANCODE_DELETE: { std::ofstream bl("beyond_builtin.txt"); bl << beyond::builtinText(); }
+                              { const bool have = std::ifstream(settingsPath).good(); const std::string target = have ? "settings_current.txt" : settingsPath;   // (never over a file of yours)
+                                std::ofstream sf(target); sf << tuning::templateText(tuneNow); std::printf("%s written (every setting with its default and range)\n", target.c_str()); }
                               std::printf(wide.dumpEdges("edge_dump.txt") && wide.dumpSquares("squares.txt", "squares_sheet.bmp") ? "edge_dump.txt, squares.txt, squares_sheet.bmp and beyond_builtin.txt written\n" : "dumps: not available now\n");
                               std::printf(wide.dumpGeo(nes, "geo_dump.txt") ? "geo_dump.txt written (every screen's squares, tile ids and palettes)\n" : "geo_dump.txt: play on the overworld first\n"); break;
                     case SDL_SCANCODE_F11: toggleFullscreen(); break;
+                    case SDL_SCANCODE_PRINTSCREEN: shotRequested = true; break;
                     default: break;
                 }
                 if (cmd != Session::kCmdNone) { if (recording) movie.recordCommand(cmd); session.command(cmd); }
@@ -343,6 +396,7 @@ int main(int argc, char** argv) {
         }
 
         session.render(aspect, canvas);
+        if (shotRequested) { shotRequested = false; saveScreenshot(canvas, wide.overlay, ow, oh); }
         const auto pUpload = perf::now();
         if (canvas.w != texW || canvas.h != texH || !tex) {
             texW = canvas.w; texH = canvas.h;
@@ -428,6 +482,20 @@ int main(int argc, char** argv) {
         const auto pPresent = perf::now();
         SDL_RenderPresent(ren);
         perf::add(perf::kPresent, pPresent);
+        if (perf::enabled) {
+            perfFrame++;
+            const int scr = wide.currentScreen(), mode = nes.ram[zelda::kGameMode];
+            if (scr != lastScreen || mode != lastMode) sinceChange = 0; else sinceChange++;
+            lastScreen = scr; lastMode = mode;
+            const double work = (double)(SDL_GetPerformanceCounter() - frameT0) * 1000.0 / (double)freq;
+            if (work > kSpikeMs) {
+                char head[120]; std::snprintf(head, sizeof head, "frame %d  +%d since change  screen %d  mode %d  work %.1f ms |", perfFrame, sinceChange, scr, mode, work);
+                std::string line = head;
+                for (int i = 0; i < perf::kStages; i++) { const double d = perf::total[i] - stageAtStart[i]; if (i != perf::kWait && d >= 0.3) { char b[48]; std::snprintf(b, sizeof b, " %s %.1f", perf::kNames[i], d); line += b; } }
+                spikes.push_back(line); if (spikes.size() > 600) spikes.erase(spikes.begin(), spikes.begin() + 100);
+                spikesDirty = true;
+            }
+        }
         const auto pWait = perf::now();
 
         // Frame pacing (hold ` for fast-forward).
@@ -454,6 +522,7 @@ int main(int argc, char** argv) {
             if (scr >= 0) std::snprintf(title, sizeof title, "Zelda Wide - %d fps - screen column %d, row %d", fpsFrames, scr & 15, scr >> 4);
             else std::snprintf(title, sizeof title, "Zelda Wide - %d fps", fpsFrames);
             SDL_SetWindowTitle(win, title);
+            flushSpikes();
             if (perf::enabled) {
                 const double f = fpsFrames, *t = perf::total;
                 char line[600];
@@ -467,11 +536,20 @@ int main(int argc, char** argv) {
             }
             fpsFrames = 0; fpsMark = now;
         }
+        if (now - lastSettings >= freq) {                                                           // (the settings file: edit it while the game runs)
+            lastSettings = now;
+            const std::string text = readSettings();
+            if (text != settingsText) {
+                if (!recording) applySettings(text, true);
+                else if (!settingsNoted) { std::printf("%s changed: ignored while recording (the movie keeps the settings it started with)\n", settingsPath.c_str()); settingsNoted = true; }
+            }
+        }
         if (now - lastBeyond >= freq) { pollBeyond(); lastBeyond = now; }                         // (edit the file while the game runs: it is read again within a second)
         if (recording && now - lastMovie >= 10 * freq) { if (!movie.saveFile(recordPath)) std::fprintf(stderr, "Could not write the movie %s\n", recordPath.c_str()); lastMovie = now; }
         if (now - lastSave >= 3 * freq) { writeSave(nes, savePath); wide.saveFogIfDirty(fogPath); lastSave = now; }
     }
 
+    flushSpikes();
     if (recording) {
         if (movie.saveFile(recordPath)) std::printf("Movie of %u frames written to %s\n", movie.frames(), recordPath.c_str());
         else std::fprintf(stderr, "Could not write the movie %s\n", recordPath.c_str());

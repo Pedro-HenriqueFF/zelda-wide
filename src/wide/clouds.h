@@ -20,6 +20,9 @@ public:
         std::vector<uint8_t> mask;                               // rasterised on first use
         bool fillAll = false;                                    // (test hook) the whole world is under this cloud
     };
+    float edge = kEdge;                                          // width of the soft edge, in world pixels
+    float speedScale = 1.0f;                                     // 1 = the normal drift
+    void setLook(float newEdge, float newSpeed) { if (newEdge != edge) { edge = newEdge; for (Cloud& c : c_) c.mask.clear(); } speedScale = newSpeed; }   // (a new edge is rasterised again)
     int maxDark = 51;                                            // how much darker a shaded pixel gets, of 256 (51 = 20%)
 
     void init(uint32_t seed = 0x2545F491u);

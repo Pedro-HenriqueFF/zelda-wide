@@ -37,6 +37,8 @@ public:
     double phase = 0.25;         // position in the day: 0 = morning, 0.25 = noon, 0.5 = dusk starts, 0.75 = deep night
     bool frozen = false;
     unsigned tick = 0;           // frames lived (drives the flicker)
+    int dayFrames = kDayFrames;  // frames in one whole day
+    int boltMin = 1500, boltSpread = 3600;   // lightning: fewest frames between two flashes, and the random extra
     int bolt = -1, nextBolt = 1800;   // lightning: frames since the flash began (-1 = none), frames until the next one
     unsigned rng = 12345;
     void step();
@@ -48,7 +50,7 @@ public:
 };
 
 // Ambient light of the overworld at this daylight (0.17 at the darkest night).
-inline float overworldAmbient(float daylight) { return 0.17f + 0.83f * daylight; }
+inline float overworldAmbient(float daylight, float floor = 0.17f) { return floor + (1.0f - floor) * daylight; }
 
 // Multiplies rows [top, bottom) of the canvas. Canvas pixel (x, y) is at (camX + x, camY + y - top) in source space.
 // Nothing is done when the ambient light is full and no source is given.

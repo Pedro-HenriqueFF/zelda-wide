@@ -11,7 +11,8 @@ namespace {
 constexpr size_t kMaxBlob = 1u << 20;                          // save / fog / beyond text
 constexpr uint32_t kMaxFrames = 20000000;                      // 92 hours
 constexpr uint32_t kMaxEvents = 4000000;
-constexpr size_t kHeader = 4 + 1 + 1 + 2 + 8 + 4 * 5;
+constexpr size_t kHeaderV1 = 4 + 1 + 1 + 2 + 8 + 4 * 5;        // version 2 adds the size of the settings text (4 bytes)
+constexpr size_t kHeader = kHeaderV1 + 4;
 constexpr size_t kEventSize = 9;
 
 void put32(std::vector<uint8_t>& b, uint32_t v) { for (int i = 0; i < 4; i++) b.push_back((uint8_t)(v >> (8 * i))); }
@@ -35,13 +36,14 @@ std::vector<uint8_t> Movie::toBytes() const {
     std::vector<uint8_t> b;
     size_t nEvents = 0;
     for (const Event& e : events) nEvents += e.frame < frames();                      // (an event after the last frame, a key pressed as the program closed, changes nothing)
-    b.reserve(kHeader + save.size() + fog.size() + beyond.size() + buttons.size() + nEvents * kEventSize);
+    b.reserve(kHeader + save.size() + fog.size() + beyond.size() + settings.size() + buttons.size() + nEvents * kEventSize);
     put32(b, kMagic); b.push_back(kVersion); b.push_back(flags);
     b.push_back((uint8_t)spinThreads); b.push_back((uint8_t)(spinThreads >> 8));
     put32(b, (uint32_t)romHash); put32(b, (uint32_t)(romHash >> 32));
     put32(b, (uint32_t)save.size()); put32(b, (uint32_t)fog.size()); put32(b, (uint32_t)beyond.size());
-    put32(b, (uint32_t)buttons.size()); put32(b, (uint32_t)nEvents);
+    put32(b, (uint32_t)buttons.size()); put32(b, (uint32_t)nEvents); put32(b, (uint32_t)settings.size());
     b.insert(b.end(), save.begin(), save.end()); b.insert(b.end(), fog.begin(), fog.end()); b.insert(b.end(), beyond.begin(), beyond.end());
+    b.insert(b.end(), settings.begin(), settings.end());
     b.insert(b.end(), buttons.begin(), buttons.end());
     for (const Event& e : events) { if (e.frame >= frames()) continue; put32(b, e.frame); b.push_back(e.kind); put32(b, (uint32_t)e.value); }
     return b;
@@ -49,23 +51,27 @@ std::vector<uint8_t> Movie::toBytes() const {
 
 bool Movie::fromBytes(const std::vector<uint8_t>& bytes, Movie& out, std::string& error) {
     auto fail = [&](const char* m) { error = m; return false; };
-    if (bytes.size() < kHeader) return fail("not a movie file (too short)");
+    if (bytes.size() < kHeaderV1) return fail("not a movie file (too short)");
     const uint8_t* p = bytes.data();
     if (get32(p) != kMagic) return fail("not a movie file (wrong magic)");
-    if (p[4] != kVersion) return fail("unsupported movie version");
+    if (p[4] != 1 && p[4] != kVersion) return fail("unsupported movie version");
+    const size_t header = p[4] == 1 ? kHeaderV1 : kHeader;
+    if (bytes.size() < header) return fail("not a movie file (too short)");
     Movie m;
     m.flags = p[5]; m.spinThreads = (uint16_t)(p[6] | p[7] << 8);
     m.romHash = (uint64_t)get32(p + 8) | (uint64_t)get32(p + 12) << 32;
     const uint32_t nSave = get32(p + 16), nFog = get32(p + 20), nBeyond = get32(p + 24), nFrames = get32(p + 28), nEvents = get32(p + 32);
+    const uint32_t nSettings = p[4] == 1 ? 0 : get32(p + 36);
     if (m.spinThreads < 1 || m.spinThreads > 64) return fail("movie: bad thread count");
-    if (nSave > kMaxBlob || nFog > kMaxBlob || nBeyond > kMaxBlob) return fail("movie: a saved file is too big");
+    if (nSave > kMaxBlob || nFog > kMaxBlob || nBeyond > kMaxBlob || nSettings > kMaxBlob) return fail("movie: a saved file is too big");
     if (nFrames > kMaxFrames || nEvents > kMaxEvents) return fail("movie: too many frames or events");
-    const size_t need = kHeader + (size_t)nSave + nFog + nBeyond + nFrames + (size_t)nEvents * kEventSize;
+    const size_t need = header + (size_t)nSave + nFog + nBeyond + nSettings + nFrames + (size_t)nEvents * kEventSize;
     if (bytes.size() != need) return fail(bytes.size() < need ? "movie: the file is cut short" : "movie: extra bytes at the end");
-    const uint8_t* q = p + kHeader;
+    const uint8_t* q = p + header;
     m.save.assign(q, q + nSave); q += nSave;
     m.fog.assign(q, q + nFog); q += nFog;
     m.beyond.assign(q, q + nBeyond); q += nBeyond;
+    m.settings.assign(q, q + nSettings); q += nSettings;
     m.buttons.assign(q, q + nFrames); q += nFrames;
     uint32_t prev = 0;
     for (uint32_t i = 0; i < nEvents; i++, q += kEventSize) {

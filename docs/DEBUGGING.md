@@ -7,7 +7,7 @@ Everything the program can tell you about itself, and what to send with a bug re
 | Option | What it does |
 |---|---|
 | `--trace` | prints the game mode, scene and decisions per frame (`[trace] ...` lines); redirect to a file for a report |
-| `--perf` | time per stage in the window title and in `<rom>.perf.txt` (render, world, water, light, shadows, screen-change timing) |
+| `--perf` | time per stage in the window title and in `<rom>.perf.txt` (render, world, water, light, shadows, screen-change timing); frames over 17.5 ms go to `<rom>.perf_spikes.txt` with the frames since the last screen change and the stage split: send it for hitches |
 | `--verify` | on each screen change prints `[verify] screen $NN: x/y tiles differ from the game's live screen`: the ROM decoder against what the game laid out (a screen that differs a lot is shown as the game's own picture) |
 | `--record movie.zwm` | records the input of the run (see MOVIES.md) |
 | `--no-wide`, `--no-fog` | switch the widescreen / the fog off for comparison |
@@ -22,6 +22,8 @@ Environment: `ZW_THREADS=n` limits the worker threads (1 = single thread, the ea
 | `Home` | `water_debug.txt` | water reflections wrong or missing: tile ids/flags of the screen, Link's data, grid totals |
 | `Page Up` | `shadow_debug.txt` | neighbour monsters wrong: state of every shadow, hand-off counters, the last 80 lifecycle events |
 | `Delete` | `edge_dump.txt`, `squares.txt`, `squares_sheet.bmp`, `beyond_builtin.txt`, `geo_dump.txt` (every screen's map squares: kind letter and tile ids, the palettes, the entrance type) | the world beyond the map: border screens, the game's squares, the built-in rooms as an editable file |
+
+`PrintScreen` saves the window as `screenshot_<date>_<time>.bmp`. `Delete` also writes `<rom>.settings.txt` (the template of every setting) when you have none, else `settings_current.txt`.
 
 Press the key right while the problem is on screen (a screen change or a scroll moves on within a second).
 

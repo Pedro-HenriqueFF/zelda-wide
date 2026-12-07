@@ -291,6 +291,20 @@ The heavy per-pixel passes share up to 8 CPU threads.
 
 The heavy per-pixel work (the terrain and the fog glow, the water: finding it, the mirror axes, the waves and reflections; the night and dungeon light; the fog over the terrain) is shared between up to 8 CPU threads that are created once; the picture is the same with one thread (a build without `std::thread` simply uses one). The environment variable `ZW_THREADS=n` sets the number of threads (`ZW_THREADS=1` turns them off).
 
+### Settings file
+
+An optional `<rom>.settings.txt` next to the ROM sets the start-up switches and the numbers that were tuned by feel. One `key = value` per line; `#` or `;`
+starts a comment; switches are `on`/`off`, colours `0xRRGGBB`. The file is read when the program starts and again within a second of every save, so you can
+edit it while playing. `Delete` writes a template with every key, its default and range (to `<rom>.settings.txt` if there is none, else
+`settings_current.txt`). A line you remove goes back to its default; an unknown key, an unreadable value or one outside its range is named on the console
+(with the line number) and skipped or clamped. The F-keys still change the switches while playing; the file only sets them at start and when it changes. A
+key listed in the template always does something. Groups: start-up switches (widescreen, fog, HUD overlay, minimap style, cave boxes, big interiors, view
+height, day/night, clouds, water, shadows, fade mode, extension, NES limits, pad effects and fullscreen at launch); light and day (day length, night /
+dungeon / cave brightness, Link's sight, lightning pace); clouds (edge, speed, shade); mazes (brightness kept, haze); the world beyond the map (fade
+reach, seam width); the geography map (13 colours, peek dimming); controller (swapped A/B, dead zones, trigger and flick levels, zoom repeat, touchpad hold,
+rumble); water (reflection strength and length). Not in the file: fog depths, shadow-game internals. Command line options and a compositor that could not
+start win over the file. Movies keep the settings they were recorded with.
+
 ### Command line options and debug keys
 
-`--record movie.zwm` (writes the input of the run, see docs/DEBUGGING.md), `--no-wide`, `--no-fog`, `--no-pad-effects` (no rumble or light on the pad), `--trace`, `--perf` (shows in the window title, once a second, where the time of a frame goes: the game, the compositor and its stages, the upload to the GPU, the present and the pacing wait, and what the neighbour screens running (N) cost; also writes them with a description of the machine - SDL renderer, threads, build type - to `<romname>.perf.txt` next to the ROM), `--verify` (prints, for every screen you enter, how many tiles of the decoded screen differ from the game's live screen); `Home` writes `water_debug.txt` (tile ids and water flags of the current screen), `Page Up` writes `shadow_debug.txt`.
+`PrintScreen` saves the window as a BMP. `--record movie.zwm` (writes the input of the run, see docs/DEBUGGING.md), `--no-wide`, `--no-fog`, `--no-pad-effects` (no rumble or light on the pad), `--trace`, `--perf` (shows in the window title, once a second, where the time of a frame goes: the game, the compositor and its stages, the upload to the GPU, the present and the pacing wait, and what the neighbour screens running (N) cost; also writes them with a description of the machine - SDL renderer, threads, build type - to `<romname>.perf.txt` next to the ROM), `--verify` (prints, for every screen you enter, how many tiles of the decoded screen differ from the game's live screen); `Home` writes `water_debug.txt` (tile ids and water flags of the current screen), `Page Up` writes `shadow_debug.txt`.

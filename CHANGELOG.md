@@ -2,6 +2,12 @@
 
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [docs/FEATURES.md](docs/FEATURES.md).
 
+## 134
+- Settings file: `<rom>.settings.txt` holds the start-up switches and 48 numbers (day length, night and dungeon brightness, Link's sight, clouds, maze mist, water reflections, the fade and seam beyond the map, the geography map's colours, controller dead zones, rumble, swapped A/B). It is read when the program starts and again every time you save it; `Delete` writes a template with every setting.
+- `PrintScreen` saves a screenshot of the window.
+- `--perf` also writes `<rom>.perf_spikes.txt`: every frame that took longer than 17.5 ms, with where it fell in a screen change and which stages used the time.
+- Movies store the settings they were recorded with (older movies still play).
+
 ## 133
 - Code review of the controller and map work (no change you can see). A DualSense that is switched off and on again gets its light colour back at once.
 

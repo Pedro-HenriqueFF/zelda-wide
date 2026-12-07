@@ -4,8 +4,7 @@
 
 namespace {
 constexpr int kHalfHeart = 128;                          // 1/255 hearts
-constexpr int kRumbleBase = 0x4000, kRumbleStep = 0x1800, kRumbleMsBase = 150, kRumbleMsStep = 40, kRumbleMaxHalves = 6;
-constexpr int kDeathMs = 600;
+constexpr int kRumbleMaxHalves = 6;
 constexpr int kCalmLed = -2;                             // "calm blue" as an led-state value
 }
 
@@ -28,9 +27,9 @@ PadFeedback PadFeedbackTracker::update(const Nes& nes) {
         if (prevHealth >= 0 && health < prevHealth) {
             const int halves = std::min(kRumbleMaxHalves, (prevHealth - health + kHalfHeart - 1) / kHalfHeart);
             fb.rumble = true;
-            fb.low = (uint16_t)std::min(0xFFFF, kRumbleBase + halves * kRumbleStep);
+            fb.low = (uint16_t)std::min(0xFFFF, gPadFeel.base + halves * gPadFeel.step);
             fb.high = (uint16_t)(fb.low / 2);
-            fb.ms = health == 0 ? kDeathMs : kRumbleMsBase + halves * kRumbleMsStep;
+            fb.ms = health == 0 ? gPadFeel.deathMs : gPadFeel.ms + halves * gPadFeel.msStep;
             if (health == 0) fb.low = fb.high = 0xFFFF;
         }
         prevHealth = health;

@@ -39,6 +39,16 @@ void section28(Ctx& t) {
         const std::vector<uint32_t> hazeA = c.pixels; frames(m, 40, aspect);
         size_t moved = 0; for (size_t i = 0; i < hazeA.size() && i < c.pixels.size(); i++) moved += hazeA[i] != c.pixels[i];
         CHECK(moved > 2000);                                         // the haze waves and drifts
+        {   // the settings file: how much of the picture's brightness the maze keeps, and the haze on top
+            auto lumaAll = [&](const Canvas& cv) { double sum = 0; for (uint32_t px : cv.pixels) sum += (px >> 16 & 255) + (px >> 8 & 255) + (px & 255); return sum / (3.0 * cv.pixels.size()); };
+            const double base = lumaAll(c);
+            Tuning td; td.maze_dim = 0; td.maze_haze = 0; m.applyTuning(td, false); frames(m, 2, aspect); const double lo = lumaAll(c);
+            td.maze_dim = 255; m.applyTuning(td, false); frames(m, 2, aspect); const double hi = lumaAll(c);
+            td.maze_dim = 120; td.maze_haze = 255; m.applyTuning(td, false); frames(m, 2, aspect); const double hazy = lumaAll(c);
+            m.applyTuning(Tuning(), false); frames(m, 2, aspect);
+            CHECK(lo < base * 0.5 && hi > lo * 2);                       // a lower number keeps less of the picture
+            CHECK(hazy > base * 1.2);                                    // a stronger haze is a lighter picture
+        }
         CHECK(!m.discovered(slot, 0x61) && !m.mazeSeen(slot, 0x61)); // never explored, not on the map
         run(m, 0x62, 2);                                             // out through the east: allowed at any time, does not solve the maze
         settle(m);

@@ -91,6 +91,14 @@ void section27(Ctx& t) {
     CHECK(Rch(327, 50) > Rch(200, 50) + 15); CHECK(std::abs(Rch(327, 68) - Rch(200, 68)) < 10);       // C: the front tree only (16 px), not the one behind it
     CHECK(Rch(375, 114) > Rch(200, 114) + 4); CHECK(std::abs(Rch(375, 124) - Rch(200, 124)) < 10);    // P2: 8 px, from two squares above the base
     CHECK(std::abs(Rch(437, 146) - Rch(200, 146)) < 10);                                              // P3: too far, nothing
+    {   // the settings file: how strong a reflection is and how far a wall's reaches
+        paint(); run(); const int strong = Rch(68, 33) - Rch(200, 33), longWall = Rch(311, 76) - Rch(200, 76);
+        Tuning weak; weak.reflect_max = 0.1f; w.applyTuning(weak, false); paint(); run();
+        CHECK(strong > 25 && Rch(68, 33) - Rch(200, 33) < strong / 2);
+        Tuning shortLen; shortLen.reflect_len = 8; w.applyTuning(shortLen, false); paint(); run();
+        CHECK(longWall > 6 && std::abs(Rch(311, 76) - Rch(200, 76)) < 4);
+        w.applyTuning(Tuning(), false); paint(); run();
+    }
     // 27b3. Stairs reflect like walls, up to their height; a square with ground tiles at its end still counts as the base; ground-coloured pixels are not reflected;
     //       the 3 px rim bit of water reflects; trees (both bottom tiles open) are the only ones that are short.
     CHECK(Rch(184, 52) > Rch(200, 52) + 10); CHECK(std::abs(Rch(184, 74) - Rch(200, 74)) < 10);     // the ladder: 32 px, its height

@@ -130,6 +130,20 @@ void section26(Ctx& t) {
         night.lighting = false; frames(night, 2, aspect); CHECK(c.pixels == ref.pixels);       // F1 switches it off
     }
 
+    // 26b2. The settings file: the floor of the night's darkness and the radius of Link's sight change the picture.
+    {
+        auto base_h = std::make_unique<Widescreen>(); Widescreen& base = *base_h;
+        auto flr_h = std::make_unique<Widescreen>(); Widescreen& flr = *flr_h;
+        auto sig_h = std::make_unique<Widescreen>(); Widescreen& sig = *sig_h;
+        fresh(base); fresh(flr); fresh(sig); base.dayClock.phase = flr.dayClock.phase = sig.dayClock.phase = 0.75;
+        Tuning tf; tf.night_floor = 0.6f; flr.applyTuning(tf, false);
+        Tuning ts; ts.sight_inner = 200.f; ts.sight_outer = 260.f; sig.applyTuning(ts, false);
+        setState(5, 0x23); frames(base, 4, aspect); const Canvas bc = c; frames(flr, 4, aspect); const Canvas fc = c; frames(sig, 4, aspect); const Canvas sc = c;
+        const int lx = bc.w / 2 - 8, ly = HUD_H + 176 / 2 - 8;
+        CHECK(lumaBlock(bc, 4, bc.h - 20, 16) > 0 && lumaBlock(fc, 4, bc.h - 20, 16) > lumaBlock(bc, 4, bc.h - 20, 16) * 1.8);   // a higher floor: the far picture is much brighter
+        CHECK(lumaBlock(bc, lx + 90, ly, 16) > 5 && lumaBlock(sc, lx + 90, ly, 16) > lumaBlock(bc, lx + 90, ly, 16) * 1.1);      // a wider sight: 90 px from Link is brighter
+    }
+
     // 26c. What glows. (Positions: ObjX + 8, ObjY - 64 + 8 in the room's world position.)
     {
         auto w_h = std::make_unique<Widescreen>(); Widescreen& w = *w_h; fresh(w);
@@ -265,6 +279,13 @@ void section26(Ctx& t) {
         CHECK(midL < mid0 * 0.8);                                                            // ... the middle of the room dimmer
         CHECK(cornerL / corner0 > midL / mid0);
         CHECK(midE < midL * 0.7 && cornerE < cornerL * 0.7);                                 // before the torches light up the room is darker
+        {   // the settings file: how bright a lit room and a dark start are
+            auto br_h = std::make_unique<Widescreen>(); Widescreen& br = *br_h; fresh(br);
+            Tuning tb; tb.dungeon_lit = 0.95f; tb.dungeon_dark = 0.6f; br.applyTuning(tb, false);
+            setState(4, 0x23, 1); frames(br, 8, aspect); const Canvas be = c; setState(5, 0x23, 1); frames(br, 60, aspect); const Canvas bl = c;
+            CHECK(lumaBlock(bl, 120, HUD_H + 80, 16) > midL * 1.15);
+            CHECK(lumaBlock(be, 120, HUD_H + 80, 16) > midE * 1.3);
+        }
         auto flames = [&](const Canvas& cv) {                                                // flame-coloured pixels around the four torches
             int n = 0;
             for (int i = 0; i < 4; i++) {
@@ -507,6 +528,12 @@ void section26(Ctx& t) {
           std::copy(keep.begin(), keep.end(), nes->ppu.framebuffer); }
         frames(cl, 30, aspect);
         CHECK(cl.dungeonLit == 0.0f && cl.dungeonDim == 0.0f && cl.caveDim > 0.9f);          // the cellar: dim, lit by Link only
+        {   // the settings file: how bright a cellar or cave is away from Link
+            const double dim = lumaBlock(c, 8, HUD_H + 150, 16);
+            Tuning tc; tc.cave_ambient = 0.95f; cl.applyTuning(tc, false); frames(cl, 2, aspect);
+            CHECK(dim > 0 && lumaBlock(c, 8, HUD_H + 150, 16) > dim * 1.3);
+            cl.applyTuning(Tuning(), false); frames(cl, 2, aspect);
+        }
         setState(5, 0x23, 1); frames(cl, 30, aspect);
         CHECK(cl.caveDim == 0.0f && cl.dungeonLit > 0.9f);                                   // ... and back
     }

@@ -14,6 +14,10 @@
 #include "app/replay.h"
 #include "app/session.h"
 #include "util/bmp.h"
+#include "util/tuning.h"
+#include "wide/clouds.h"
+#include "wide/lighting.h"
+#include <cmath>
 #include "shadow/shadow.h"
 #include "util/parallel.h"
 
@@ -322,7 +326,119 @@ int main() {
           setHearts(3, 0, 0x10, zelda::kModePlay); f = t.update(nes); CHECK(!f.rumble);       // entering play with less health than before: no rumble
           t.resendLight(); f = t.update(nes); CHECK(f.setLed);                                 // a new pad gets the colour again
           setHearts(1, 0, 0xFF, zelda::kModePlay); PadFeedbackTracker t2; t2.update(nes);      // one container at full: green; the max is read from the containers
-          CHECK_EQ(maxHealthUnits(nes), 255); }
+          CHECK_EQ(maxHealthUnits(nes), 255);
+          gPadFeel.base = 1000; gPadFeel.step = 100; gPadFeel.ms = 10; gPadFeel.msStep = 5; gPadFeel.deathMs = 77;       // the player's rumble numbers (settings file)
+          setHearts(3, 2, 0xFF, zelda::kModePlay); PadFeedbackTracker t3; t3.update(nes);
+          setHearts(3, 2, 0x7F, zelda::kModePlay); f = t3.update(nes); CHECK_EQ(f.low, 1100); CHECK_EQ(f.ms, 15);
+          setHearts(3, 0, 0, zelda::kModeDeath); f = t3.update(nes); CHECK_EQ(f.low, 0xFFFF); CHECK_EQ(f.ms, 77);
+          gPadFeel = PadFeel(); }
+    }
+    // ---- the settings file (util/tuning.h) ----
+    stage("settings");
+    {
+        const std::vector<tuning::Entry>& table = tuning::entries();
+        Tuning def;
+        bool same = true, uniq = true, inRange = true;
+        for (size_t i = 0; i < table.size(); i++) {
+            same = same && std::fabs(def.get(i) - table[i].def) < 1e-4;
+            inRange = inRange && table[i].def >= table[i].lo && table[i].def <= table[i].hi;
+            for (size_t j = 0; j < i; j++) uniq = uniq && std::string(table[i].name) != table[j].name;
+        }
+        CHECK(same && uniq && inRange && table.size() > 50);                      // the struct starts with the table's defaults
+        auto parseOf = [](const std::string& text, Tuning& t, std::vector<std::string>& w) { return tuning::parse(text, t, w); };
+        {   // what a good file looks like: any case, spaces, comments of three kinds, a comment after a value, switch words, colours
+            Tuning t; std::vector<std::string> w;
+            CHECK(parseOf("fog = off\n  Day_Frames = 1200 \nnight_floor=0.3 ; comment\n# c\n\n; c\n// c\nmap_water = #102030\nmap_sand = 0xABCDEF\npad_swap_ab = YES\nminimap_style = 3\nmaze_dim = 99.6\n", t, w));
+            CHECK(w.empty());
+            CHECK(!t.fog && t.day_frames == 1200 && t.night_floor == 0.3f && t.map_water == 0x102030u && t.map_sand == 0xABCDEFu && t.pad_swap_ab && t.minimap_style == 3);
+            CHECK_EQ(t.maze_dim, 100);                                            // a whole number: rounded
+            CHECK(t.wide && t.maze_haze == 70);                                   // what the file does not name keeps its default
+        }
+        {   // mistakes: skipped or clamped with a line number, the rest is read
+            Tuning t; std::vector<std::string> w;
+            CHECK(parseOf("fog = off\nday_frames = 5\nbogus = 1\nmaze_dim = abc\nwide = maybe\nnight_floor = nan\nmap_water = 12345\nno equals sign\nview_height = 1e999\nmaze_haze = 9\n", t, w));
+            CHECK_EQ(w.size(), 8); CHECK(!t.fog);
+            CHECK_EQ(t.day_frames, 600);                                          // clamped to the lowest
+            CHECK(w[0].find("line 2") == 0 && w[0].find("day_frames") != std::string::npos);
+            CHECK(w[1].find("unknown key") != std::string::npos && w[1].find("line 3") == 0);
+            CHECK_EQ(t.maze_dim, 120); CHECK(t.wide); CHECK(t.night_floor == 0.17f); CHECK(t.map_water == 0x2038ECu); CHECK_EQ(t.view_height, 448);   // not understood: kept
+            CHECK_EQ(t.maze_haze, 9);                                             // ... and the line after the mistakes still counts
+            Tuning hi; std::vector<std::string> w2; parseOf("cloud_edge = 1e6\nlightning_spread = -5\n", hi, w2);
+            CHECK(hi.cloud_edge == 100.f && hi.lightning_spread == 1 && w2.size() == 2);          // clamped to the highest / lowest
+        }
+        {   // a line taken out of the file gives its default back; a file with binary bytes or too long is refused whole
+            Tuning t; std::vector<std::string> w; t.fog = false; t.day_frames = 777;
+            CHECK(parseOf("", t, w) && t.fog && t.day_frames == 36000);
+            t.day_frames = 777; w.clear();
+            CHECK(!parseOf(std::string("fog = off\n\0\n", 12), t, w) && t.day_frames == 777 && !w.empty());
+            w.clear(); CHECK(!parseOf(std::string(tuning::kMaxText + 1, 'a'), t, w) && t.day_frames == 777 && !w.empty());
+            w.clear(); CHECK(parseOf(std::string(tuning::kMaxText, ' '), t, w) && w.empty());     // the limit itself is fine
+        }
+        {   // the template names every key once, with the values given, and reads back to the same numbers without a warning
+            Tuning t;
+            for (size_t i = 0; i < table.size(); i++) t.set(i, i % 2 ? table[i].hi : table[i].lo);
+            const std::string text = tuning::templateText(t);
+            Tuning back; std::vector<std::string> w; CHECK(parseOf(text, back, w)); CHECK(w.empty());
+            bool all = true, once = true;
+            for (size_t i = 0; i < table.size(); i++) {
+                all = all && std::fabs(back.get(i) - t.get(i)) < 1e-3;
+                size_t n = 0, at = 0; const std::string key = "\n" + std::string(table[i].name) + " = ";
+                while ((at = text.find(key, at)) != std::string::npos) { n++; at++; }
+                once = once && n == 1;
+            }
+            CHECK(all && once);
+            CHECK(text.find("# ---- Light and day") != std::string::npos && text.find("(default 36000, 600 to 20000000)") != std::string::npos);
+        }
+        {   // the numbers reach the program: switches only when asked, pad numbers always, the trigger and flick releases stay below their presses
+            auto w_h = std::make_unique<Widescreen>(); auto s_h = std::make_unique<ShadowSet>(); Widescreen& w = *w_h; ShadowSet& sh = *s_h;
+            Tuning t; t.fog = false; t.shadows = false; t.minimap_style = 1; t.view_height = 300; t.fade_mode = 2; t.day_frames = 1000; t.cloud_shade = 50;
+            t.trigger_press = 1000; t.trigger_release = 31000; t.flick_press = 2000; t.flick_release = 31000; t.pad_swap_ab = true; t.rumble_base = 100;
+            t.cloud_edge = 30.f; t.cloud_speed = 2.f; t.map_water = 0x112233; t.peek_dim = 0.25f; t.fade_land_a = 1.5f; t.fade_sea = 2.0f; t.seam_width = 100.f;
+            Session::applyTuning(w, sh, t, false);
+            CHECK(w.fog && sh.enabled && w.minimapStyle == 2 && w.viewHeight == 448 && w.fadeMode == 0);      // switches untouched
+            CHECK(w.dayClock.dayFrames == 1000 && w.clouds.maxDark == 128 && w.tune.peek_dim == 0.25f && w.clouds.edge == 30.f && w.clouds.speedScale == 2.f);
+            CHECK(gPadLimits.swapAB && gPadLimits.triggerRelease == 999 && gPadLimits.flickRelease == 1999 && gPadFeel.base == 100);
+            CHECK(geomap::colorOf(geomap::kWater) == 0xFF112233u && beyond::fadeFor(0).land == 1.5f && beyond::fadeFor(0).sea == 2.0f && beyond::fadeFor(1).sea == 2.0f && beyond::gSeamWidth == 100.f);
+            {   // every kind has its own colour key (a swapped pair would show here)
+                Tuning c; c.map_ground = 0x010000; c.map_gray_ground = 0x020000; c.map_sand = 0x030000; c.map_water = 0x040000; c.map_path = 0x050000; c.map_brown_wall = 0x060000;
+                c.map_green_wall = 0x070000; c.map_gray_wall = 0x080000; c.map_green_tree = 0x090000; c.map_brown_tree = 0x0A0000; c.map_gray_tree = 0x0B0000; c.map_grave = 0x0C0000; c.map_entrance = 0x0D0000;
+                Session::applyTuning(w, sh, c, false);
+                bool kinds = true; for (int k = 0; k < geomap::kKinds; k++) kinds = kinds && geomap::colorOf((geomap::Kind)k) == 0xFF000000u + (uint32_t)(k + 1) * 0x10000;
+                CHECK(kinds);
+            }
+            Session::applyTuning(w, sh, t, false);
+            Session::applyTuning(w, sh, t, true);
+            CHECK(!w.fog && !sh.enabled && w.minimapStyle == 1 && w.viewHeight == 300 && w.fadeMode == 2);
+            Session::applyTuning(w, sh, Tuning(), true);                          // (back to the defaults: later tests share these numbers)
+            CHECK(w.fog && sh.enabled && !gPadLimits.swapAB && gPadLimits.triggerRelease == kTriggerRelease && gPadFeel.base == 0x4000 && geomap::colorOf(geomap::kWater) == 0xFF2038ECu);
+            CHECK(beyond::fadeFor(0).land == 0.5f && beyond::gSeamWidth == 256.f);
+        }
+        {   // a controller with swapped buttons: south / west press B
+            PadState p; p.south = true; gPadLimits.swapAB = true;
+            const uint8_t b = padButtons(p); gPadLimits.swapAB = false;
+            CHECK((b & BTN_B) && !(b & BTN_A) && (padButtons(p) & BTN_A));
+            gPadLimits.deadZone = 20000; PadState s; s.stickX = 15000; const uint8_t none = padButtons(s); gPadLimits.deadZone = kPadDeadZone;
+            CHECK(none == 0 && (padButtons(s) & BTN_RIGHT));                      // the dead zone is the player's
+        }
+        {   // the day's length and the lightning's pace; the night's floor
+            lighting::Clock c1, c2; c1.dayFrames = 1000; c2.dayFrames = 4000; c1.phase = c2.phase = 0.1;
+            for (int i = 0; i < 100; i++) { c1.step(); c2.step(); }
+            CHECK(std::fabs(c1.phase - 0.2) < 1e-6 && std::fabs(c2.phase - 0.125) < 1e-6);
+            lighting::Clock a, b; a.boltMin = 100; a.boltSpread = 1; a.nextBolt = 1; b = a; a.phase = b.phase = 0.75;
+            a.step(); CHECK_EQ(a.nextBolt, 100);                                  // the next one comes boltMin (+ 0..spread-1) frames later
+            CHECK(lighting::overworldAmbient(0.f, 0.3f) == 0.3f && lighting::overworldAmbient(1.f, 0.3f) == 1.0f);
+        }
+        {   // clouds: a new edge is rasterised again, the speed scales the drift
+            CloudField f, g; f.init(7); g.init(7);
+            const auto& c0 = f.cloud(0);
+            const float wx = c0.x + c0.shape[0].cx, wy = c0.y + c0.shape[0].cy;
+            CHECK_EQ(f.strengthAt(wx, wy), 255);                                  // (this rasterises it with the normal edge)
+            f.setLook(400.f, 1.f); CHECK(f.strengthAt(wx, wy) < 255);
+            const float x0 = g.cloud(0).x, y0 = g.cloud(0).y; g.setLook(11.f, 0.f); for (int i = 0; i < 50; i++) g.step();
+            CHECK(std::fabs(g.cloud(0).x - x0) < 0.01f && std::fabs(g.cloud(0).y - y0) < 0.01f);      // (the wrap-around rounds a little)
+            CloudField h; h.init(7); h.setLook(11.f, 2.f); CloudField k; k.init(7); for (int i = 0; i < 50; i++) { h.step(); k.step(); }
+            CHECK(std::fabs(h.cloud(0).x - x0) > std::fabs(k.cloud(0).x - x0) * 1.5f || std::fabs(h.cloud(0).y - y0) > std::fabs(k.cloud(0).y - y0) * 1.5f);
+        }
     }
     // ---- the file format ----
     stage("file format");
@@ -335,6 +451,9 @@ int main() {
         CHECK(r.buttons == m.buttons && r.save == m.save && r.fog == m.fog && r.beyond == m.beyond);
         CHECK(r.romHash == m.romHash && r.spinThreads == 4 && r.flags == Movie::kNoFog && r.events.size() == m.events.size());
         CHECK_EQ(r.events[1].kind, Movie::kEvCommand); CHECK_EQ(r.events[1].value, Session::kCmdZoomCycle); CHECK_EQ(r.events[1].frame, 40);
+        { Movie x = m; x.settings = {'f', 'o', 'g'}; Movie y; std::string e6; CHECK(Movie::fromBytes(x.toBytes(), y, e6) && y.settings == x.settings && y.beyond == x.beyond); }   // the settings text travels with the movie
+        { Movie x = makeMovie(10); auto v = x.toBytes(); v[4] = 1; v.erase(v.begin() + 36, v.begin() + 40);                // a version 1 file (no settings field) still loads
+          Movie y; std::string e7; CHECK(Movie::fromBytes(v, y, e7)); CHECK(y.buttons == x.buttons && y.settings.empty() && y.events.size() == x.events.size()); }
         // recording: an aspect event only when the shape changes
         Movie rec; rec.recordFrame(1, 1333); rec.recordFrame(2, 1333); rec.recordCommand(Session::kCmdFog); rec.recordFrame(3, 1778);
         CHECK_EQ(rec.frames(), 3); CHECK_EQ(rec.events.size(), 3);
@@ -348,6 +467,7 @@ int main() {
         { auto v = b; v.push_back(0); bad(v, "extra byte"); }
         { auto v = b; v[0] ^= 1; bad(v, "magic"); }
         { auto v = b; v[4] = 9; bad(v, "version"); }
+        { auto v = b; v[39] = 0x7F; bad(v, "huge settings size"); }
         { auto v = b; v[6] = 0; v[7] = 0; bad(v, "zero threads"); }
         { auto v = b; v[19] = 0x7F; bad(v, "huge save size"); }
         { auto v = b; v[31] = 0x7F; bad(v, "huge frame count"); }
@@ -360,7 +480,7 @@ int main() {
         { Movie x = m; x.events[0].kind = Movie::kEvWindow; x.events[0].value = 50; bad(x.toBytes(), "tiny window"); }
         { Movie x = m; x.events[0].kind = Movie::kEvWindow; x.events[0].value = 100000; bad(x.toBytes(), "huge window"); }
         { Movie x = m; x.events[0].kind = Movie::kEvWindow; x.events[0].value = 720; Movie y; std::string e5; CHECK(Movie::fromBytes(x.toBytes(), y, e5)); }
-        { Movie x; x.romHash = 1; x.buttons.push_back(0); x.events.push_back({0, Movie::kEvCommand, 1}); auto v = x.toBytes(); v[28] = 0; v.erase(v.begin() + 36); bad(v, "event in an empty movie"); }   // (frame count 0, the button byte removed)
+        { Movie x; x.romHash = 1; x.buttons.push_back(0); x.events.push_back({0, Movie::kEvCommand, 1}); auto v = x.toBytes(); v[28] = 0; v.erase(v.begin() + 40); bad(v, "event in an empty movie"); }   // (frame count 0, the button byte removed)
         { Movie x = makeMovie(10); x.recordCommand(Session::kCmdFog); x.events.push_back({10, Movie::kEvCommand, 1}); Movie y; std::string e3; CHECK(Movie::fromBytes(x.toBytes(), y, e3)); CHECK_EQ(y.events.size(), x.events.size() - 2); }   // (events after the last frame are left out)
         std::string e; Movie x;
         CHECK(!Movie::loadFile("no_such_movie.zwm", x, e) && !e.empty());
@@ -407,6 +527,14 @@ int main() {
         { Movie x = m; x.romHash ^= 1; std::vector<FrameHash> h; CHECK(!play(x, h, err) && err.find("another ROM") != std::string::npos); }
         { Movie x = m; x.events.push_back({100, Movie::kEvCommand, 200}); std::vector<FrameHash> h; CHECK(!play(x, h, err) && err.find("command") != std::string::npos); }
         { Movie x = m; x.flags = Movie::kNoWide; std::vector<FrameHash> h; CHECK(play(x, h, err)); CHECK_EQ(compareHashes(a, h).firstGame, -1); CHECK(compareHashes(a, h).firstPicture >= 0); }
+        // the settings of the recording reach the replay; a file that does not parse is the defaults; the command line flags win over the file
+        { Movie x = m; const std::string txt = "view_height = 176\n"; x.settings.assign(txt.begin(), txt.end()); std::vector<FrameHash> h; CHECK(play(x, h, err));
+          const HashDiff d = compareHashes(a, h); CHECK_EQ(d.firstGame, -1); CHECK(d.firstPicture >= 0 && d.firstPicture <= 1); }
+        { Movie x = m; const std::string txt = "bogus = 1\nfog = maybe\n"; x.settings.assign(txt.begin(), txt.end()); std::vector<FrameHash> h; CHECK(play(x, h, err)); CHECK(compareHashes(a, h).same()); }
+        { Movie x = m; x.flags = Movie::kNoWide; std::vector<FrameHash> h0; CHECK(play(x, h0, err));
+          const std::string txt = "wide = on\n"; x.settings.assign(txt.begin(), txt.end()); std::vector<FrameHash> h; CHECK(play(x, h, err)); CHECK(compareHashes(h0, h).same()); }
+        { Movie x = m; const std::string txt = "wide = off\n"; x.settings.assign(txt.begin(), txt.end()); std::vector<FrameHash> h; CHECK(play(x, h, err));
+          CHECK(!compareHashes(a, h).same()); }
         stage("shadow spin threads");
         // the thread count of the recording machine reaches the shadow games' spin-up speed
         { int st = 0; std::vector<FrameHash> h; CHECK(play(m, h, err, &st)); CHECK_EQ(st, 4);

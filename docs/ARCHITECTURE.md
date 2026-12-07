@@ -4,7 +4,7 @@
 
 | Folder | May include | What it is |
 |---|---|---|
-| `util/` | nothing | `parallel.h` (`par::forRange`, the thread pool), `perf.h` (`--perf` timers), `bmp.h` (24-bit BMP writer for the dumps) |
+| `util/` | nothing | `parallel.h` (`par::forRange`, the thread pool), `perf.h` (`--perf` timers), `tuning.*` (the settings file: one table of keys, parser, template), `bmp.h` (24-bit BMP writer for the dumps) |
 | `core/` | util | the emulator: no knowledge of Zelda, no SDL |
 | `game/` | util | what is known about Zelda 1: RAM names, the overworld decoder, the world beyond the map |
 | `shadow/` | core, game, util | the neighbour screens that keep running (shadow games) |
@@ -31,6 +31,7 @@ How each feature works inside (where / how / keys / tests, one section each): [I
 - `widescreen.h` the compositor class; `widescreen_internal.h` constants and helpers shared by its files
 - `widescreen.cpp` setup, zoom, frame composition (`render`); `widescreen_state.cpp` capture of the game state, the decoded-screen cache, fog discovery
 - `widescreen_world.cpp` overworld drawing (fog, secret marks), the game's room and overhang, the death-scene fade
+- `widescreen_tuning.cpp` `Widescreen::applyTuning` (settings numbers and switches reach the compositor)
 - `widescreen_beyond.cpp` the band of tiles past the map, the room file, the edge dumps
 - `widescreen_save.cpp` ROM patches (sword at borders, save-slot hearts), SAVE handling, the fog files (`<rom>.fog`)
 - `widescreen_sprites.cpp` per-frame sprite fixes, sword-beam splash, Link's sprites; `widescreen_door.cpp` doorways and left-out sprites

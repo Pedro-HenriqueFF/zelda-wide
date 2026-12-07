@@ -17,11 +17,12 @@ enum class Zone : uint8_t { Inside, Extrude, Sea, Custom };
 // (mountains, trees); Sea = water; Custom = below rooms $74..$7B: the hand-made patch, and sea where the patch ends.
 Zone zoneOf(int tx, int ty);
 // How far the extension reaches before it is all fog, in screens (land = the repeated mountains/trees, sea = the sea and the custom rooms);
-// Next to a sea the land's fog edge stays level at the land's own reach and bends down along the seam (a quarter ellipse over kSeamWidth px, reaching the sea's
+// Next to a sea the land's fog edge stays level at the land's own reach and bends down along the seam (a quarter ellipse over gSeamWidth px, reaching the sea's
 // depth at the seam), so the side of the mountains by the water stays visible as far as the sea does. 0 = no fade at all (the extension goes on to the end of the band of tiles).
 struct Fade { float land, sea; };
 constexpr int kFadeModes = 3;
-constexpr float kSeamWidth = 256.f;
+inline float gSeamWidth = 256.f;                              // px of the seam curve (the settings file changes it)
+inline Fade gFadeModes[kFadeModes] = {{0.5f, 3.5f}, {1.0f, 3.5f}, {0.f, 0.f}};   // land / sea reach in screens per fade mode (the settings file changes them)
 Fade fadeFor(int mode);                // 0: land 0.5 + sea 3.5, 1: land 1 + sea 3.5, 2: no fade
 const char* fadeName(int mode);
 // Terrain share (0..256) of a pixel beyond the map: 256 at the border, 0 once the fade length is passed.

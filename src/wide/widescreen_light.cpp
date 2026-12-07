@@ -10,7 +10,6 @@
 using namespace zelda;
 
 namespace {
-constexpr float kDungeonLitAmbient = 0.55f, kDungeonDarkAmbient = 0.18f, kCaveAmbient = 0.50f;
 constexpr int kTorchSpots[4][2] = {{16, 16}, {240, 16}, {16, 160}, {240, 160}};   // the wall corners of a dungeon room (room pixels)
 
 struct Spot { int x, y, i, room; };                                                // a torch on the picture (room pixels); room 0 = the room at rest, 1 = the one sliding in
@@ -230,10 +229,11 @@ void Widescreen::applyNightLight(Canvas& c, int top, int camX, int camY) {
     if (!lighting) return;
     const float dl = dayClock.daylight(), bolt = dayClock.lightning();
     lighting::Params p;
-    p.ambient = lighting::overworldAmbient(dl);
+    p.ambient = lighting::overworldAmbient(dl, tune.night_floor);
     p.ambient += (1.0f - p.ambient) * 0.85f * bolt;                       // lightning
     p.nightTint = (1.0f - dl) * (1.0f - bolt);
     p.warm = dayClock.twilight();
+    p.visionInner = tune.sight_inner; p.visionOuter = tune.sight_outer;
     p.vision = true; p.vx = lightLinkX; p.vy = lightLinkY;
     std::vector<lighting::Source> src = lightSources;
     if (candleHeld) {                                                       // Link carries the candle he holds (his steady place, so it also lights the screen changes)
@@ -327,6 +327,7 @@ void Widescreen::applyDungeonLight(Nes& nes, Canvas& c, const ViewSnapshot& v, i
     torchSpots(dx, dy, scrolling, spots);
     auto roomDark = [&](int room) { return scrolling ? (room == 0 ? restDark : dark) : dark; };
     auto roomLit = [&](int room) { return scrolling && room == 0 ? litOld : dungeonLit; };
+    auto roomAmbient = [&](int room) { return tune.dungeon_dark + (tune.dungeon_lit - tune.dungeon_dark) * roomLit(room); };   // (the settings file's two numbers)
     auto roomDim = [&](int room) { return scrolling ? (roomDark(room) ? 0.0f : 1.0f) : dungeonDim; };
     std::vector<char> shown;                                                // (a torch is only drawn where the room itself is revealed: not on the curtain's black)
     for (const Spot& s : spots) {
@@ -376,7 +377,7 @@ void Widescreen::applyDungeonLight(Nes& nes, Canvas& c, const ViewSnapshot& v, i
             if (s.room == r && roomLit(r) > 0 && !roomDark(r))
                 lightSources.push_back({(float)s.x, (float)s.y, 200.0f, 1.0f * roomLit(r) * torchFade * lighting::flicker(t, s.i), 0.0f, 255, 170, 80});
         lighting::Params p;
-        const float room = kDungeonDarkAmbient + (kDungeonLitAmbient - kDungeonDarkAmbient) * roomLit(r);
+        const float room = roomAmbient(r);
         p.ambient = 1.0f + (room - 1.0f) * roomDim(r);
         if (!mask.empty()) { p.mask = mask.data(); p.maskValue = (uint8_t)r; }
         { perf::Scope perfScope(perf::kLight); lighting::apply(c.pixels.data(), c.w, c.h, top, bottom, 0, 0, p, lightSources); }
@@ -386,7 +387,7 @@ void Widescreen::applyDungeonLight(Nes& nes, Canvas& c, const ViewSnapshot& v, i
     for (size_t i = 0; i < spots.size(); i++) {                             // (a torch's flame does not dim; the rest of it is in its room's shade)
         if (!shown[i]) continue;
         const int r = spots[i].room;
-        const float room = kDungeonDarkAmbient + (kDungeonLitAmbient - kDungeonDarkAmbient) * roomLit(r), amb = 1.0f + (room - 1.0f) * roomDim(r);
+        const float room = roomAmbient(r), amb = 1.0f + (room - 1.0f) * roomDim(r);
         drawTorch(c, spots[i].x, top + spots[i].y, spots[i].i, roomLit(r) * torchFade, amb + (1.0f - amb) * roomLit(r) * torchFade, t);
     }
 }
@@ -409,7 +410,8 @@ void Widescreen::caveLight(Nes& nes, uint32_t* pix, int w, int h, int top, int b
     gatherLights(nes, v, 0, 0, 0, false);
     gatherWareLights(nes, 0, 0, true);
     lighting::Params p;
-    p.ambient = 1.0f - (1.0f - kCaveAmbient) * caveDim;
+    p.ambient = 1.0f - (1.0f - tune.cave_ambient) * caveDim;
+    p.visionInner = tune.sight_inner; p.visionOuter = tune.sight_outer;
     p.vision = true; p.vx = (float)((linkX >= 0 ? linkX : nes.ram[kObjX]) + 8); p.vy = (float)((linkY >= 0 ? linkY : nes.ram[kObjY]) - HUD_H + 8); p.visionInner = 34; p.visionOuter = 100;
     { perf::Scope perfScope(perf::kLight); lighting::apply(pix, w, h, top, bottom, 0, 0, p, lightSources); }
     drawSparkles(pix, w, h, top, 0, 0, nes.ppu);

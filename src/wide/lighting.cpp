@@ -24,11 +24,11 @@ float twilightAt(double p) {
 
 void Clock::step() {
     ++tick;
-    if (!frozen) { phase += 1.0 / kDayFrames; if (phase >= 1.0) phase -= 1.0; }
+    if (!frozen) { phase += 1.0 / dayFrames; if (phase >= 1.0) phase -= 1.0; }
     rng = rng * 1664525u + 1013904223u;
     if (bolt >= 0) { if (++bolt > 40) bolt = -1; }
     else if (--nextBolt <= 0) {
-        nextBolt = 1500 + (int)((rng >> 8) % 3600);        // 25 to 85 seconds apart
+        nextBolt = boltMin + (int)((rng >> 8) % (unsigned)std::max(1, boltSpread));   // 25 to 85 seconds apart by default
         if (daylight() < 0.3f) bolt = 0;                  // (only after dark)
     }
 }

@@ -114,6 +114,13 @@ bool replayMovie(Nes& nes, Widescreen& wide, ShadowSet& shadows, const Movie& m,
     wide.shadows = &shadows;
     std::string wideErr;
     if (!wide.init(nes, wideErr)) wide.enabled = false;
+    {   // the settings of the recording (the command line options below override them, as in main.cpp)
+        Tuning t; std::vector<std::string> warnings;
+        if (!m.settings.empty()) tuning::parse(std::string(m.settings.begin(), m.settings.end()), t, warnings);
+        const bool wideOk = wide.enabled;                    // (a compositor that could not start stays off whatever the file says)
+        Session::applyTuning(wide, shadows, t, true);
+        if (!wideOk) wide.enabled = false;
+    }
     if (m.flags & Movie::kNoWide) wide.enabled = false;
     if (m.flags & Movie::kNoFog) wide.fog = false;
     if (!m.fog.empty()) wide.loadFogData(m.fog);

@@ -1,6 +1,8 @@
 // See session.h.
 #include "app/session.h"
 #include "app/menu_input.h"
+#include "app/gamepad.h"
+#include "app/pad_feedback.h"
 #include "util/perf.h"
 #include "game/zelda_ram.h"
 #include <algorithm>
@@ -27,6 +29,16 @@ void Session::say(const char* fmt, ...) {
 }
 
 int Session::aspectMilli(double aspect) { return std::clamp((int)std::lround(aspect * 1000.0), 100, 10000); }
+
+void Session::applyTuning(Widescreen& w, ShadowSet& s, const Tuning& t, bool switches) {
+    w.applyTuning(t, switches);
+    gPadLimits.swapAB = t.pad_swap_ab; gPadLimits.deadZone = t.pad_dead_zone;
+    gPadLimits.triggerPress = t.trigger_press; gPadLimits.triggerRelease = std::min(t.trigger_release, t.trigger_press - 1);
+    gPadLimits.flickPress = t.flick_press; gPadLimits.flickRelease = std::min(t.flick_release, t.flick_press - 1);
+    gPadLimits.holdDelay = t.zoom_repeat_delay; gPadLimits.holdEvery = t.zoom_repeat_every; gPadLimits.tapHold = t.touchpad_hold;
+    gPadFeel.base = t.rumble_base; gPadFeel.step = t.rumble_step; gPadFeel.ms = t.rumble_ms; gPadFeel.msStep = t.rumble_ms_step; gPadFeel.deathMs = t.rumble_death_ms;
+    if (switches) { s.enabled = t.shadows; if (!t.shadows) s.clear(); }
+}
 
 void Session::command(Command c) {
     switch (c) {

@@ -4,6 +4,7 @@
 #include "wide/geomap.h"
 #include "wide/lighting.h"
 #include "wide/mist.h"
+#include "util/tuning.h"
 #include "core/nes.h"
 #include "game/world.h"
 #include "game/zelda_ram.h"
@@ -202,6 +203,8 @@ public:
     int  minimapStyle = 2;      // F8: 0 = the original grey map, 1 = discovered screens in blue, 2 = a scaled-down picture of the world, 3 = simplified geography (terrain classes)
     bool peekMap = false;       // hold (touchpad / M): the whole explored overworld as a big geography map over the picture
     bool interiorsBig = true;   // F6: caves, shops and dungeons use the big full-size picture (after the transition)
+    Tuning tune;                // the numbers of <rom>.settings.txt (applyTuning)
+    void applyTuning(const Tuning& t, bool switches);   // take new numbers; `switches` also sets the start-up switches (F-key states)
     int  viewHeight = 448;      // world pixels visible below the status bar (176 = one screen tall)
 
     void adjustZoom(int delta);     // +/- keys: change viewHeight by `delta` pixels (clamped)

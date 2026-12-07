@@ -21,6 +21,8 @@ public:
     Session(Nes& n, Widescreen& w, ShadowSet& s) : nes(n), wide(w), shadows(s) {}
     bool quiet = false;                                       // no messages on stdout (the replay)
 
+    // The settings file (util/tuning.h) reaches the compositor and the shadows here; `switches` also sets the start-up switches.
+    static void applyTuning(Widescreen& w, ShadowSet& s, const Tuning& t, bool switches);
     void command(Command c);
     void stepFrame(uint8_t rawInput);                         // the input filter + the emulation of one real frame (call before render)
     void render(int aspectMilli, Canvas& out);                // the aspect (width / height) in thousandths: the compositor's canvas depends on it, so movies store it

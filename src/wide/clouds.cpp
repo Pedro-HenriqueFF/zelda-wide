@@ -59,7 +59,7 @@ void CloudField::raster(Cloud& c) {
                 if (rho > s.radius * 1.5f) continue;
                 float a = std::atan2(dy, dx); if (a < 0) a += 6.2831853f;
                 const float depth = (rad[std::min(N - 1, (int)(a * (N / 6.2831853f)))] - rho) * sc;   // pixels inside the outline
-                const int v = (int)std::clamp(depth / kEdge * 255.0f, 0.0f, 255.0f);
+                const int v = (int)std::clamp(depth / edge * 255.0f, 0.0f, 255.0f);
                 uint8_t& m = c.mask[(size_t)(y - c.by) * c.bw + (x - c.bx)];
                 if (v > m) m = (uint8_t)v;
             }
@@ -84,7 +84,7 @@ void CloudField::step() {
         if (--c.timer <= 0) newCourse(c);
         const float d = c.target - c.heading;
         c.heading += std::clamp(d, -0.012f, 0.012f);             // turns slowly
-        c.x += std::cos(c.heading) * c.speed; c.y += std::sin(c.heading) * c.speed;
+        c.x += std::cos(c.heading) * c.speed * speedScale; c.y += std::sin(c.heading) * c.speed * speedScale;
         c.x = std::fmod(c.x + kWorldW, (float)kWorldW); c.y = std::fmod(c.y + kWorldH, (float)kWorldH);
     }
 }

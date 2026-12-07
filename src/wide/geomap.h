@@ -16,6 +16,22 @@ constexpr int kRooms = 128;
 constexpr int kDesertSquares = 6;                               // a screen with this many sand squares is a desert: its ground turns to sand
 
 // One flat colour per kind (0xFFRRGGBB).
+// The colour of each kind on the map (0xAARRGGBB); the settings file changes them (Widescreen::applyTuning).
+inline uint32_t gKindColors[kKinds] = {
+    0xFFF8D8A0,   // ground
+    0xFF686868,   // gray ground
+    0xFFF0CC50,   // sand: yellower than the ground
+    0xFF2038EC,   // water
+    0xFFC8B070,   // path
+    0xFF784A14,   // brown wall
+    0xFF4E7A38,   // green wall
+    0xFFA0A0A0,   // gray wall
+    0xFF1C8C24,   // green trees: more saturated than the green wall
+    0xFF9C5A18,   // brown trees: a little orange, like autumn leaves
+    0xFF8C8CA8,   // gray trees
+    0xFF8C8C98,   // graves
+    0xFF000000,   // entrance
+};
 uint32_t colorOf(Kind kind);
 
 struct Room { uint8_t sq[kSqRows][kSqCols] = {}; };             // a Kind per square

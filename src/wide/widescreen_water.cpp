@@ -28,8 +28,6 @@ bool isWaterTile(uint8_t t) { return t >= 0x89 && t < 0x99; }   // ($8D/$91, the
 
 namespace {
 constexpr int R = OverworldMap::TILE_ROWS;
-constexpr float kReflectMax = 0.42f;                  // share of the scenery's reflection right under the shore
-constexpr int kReflectLen = 40;                       // px (2.5 squares) that the reflection of a wall reaches below the shore at most
 float fsin(float x) {                                   // a table sine (4096 steps): the waves need three per water pixel
     static const std::array<float, 4096> table = [] { std::array<float, 4096> t{}; for (int i = 0; i < 4096; i++) t[i] = std::sin(i * (6.2831853f / 4096.0f)); return t; }();   // (built once, thread-safe)
     return table[(int)(x * (4096.0f / 6.2831853f) + 1048576.0f) & 4095];   // (+2^20 keeps the index positive for the small negative phases)
@@ -443,13 +441,13 @@ void Widescreen::waterPass(const WaterJob& j) {
                     return (kindAt(sx + j.camX, sy - top + j.camY) & kFull) != 0;
                 };
                 const Base& bs = baseFor(baseCache, x, axis);
-                const int win = bs.tree ? kSquare : kReflectLen - bs.gsq * kSquare;
+                const int win = bs.tree ? kSquare : tune.reflect_len - bs.gsq * kSquare;
                 if (bs.ok && d >= 0 && d < win) {                                                       // walls, stairs and trees, from their base up
                     const int sy = bs.yb - bs.gsq * kSquare - d;
                     int sx = x; bool okp = true;
                     if (wallAt(sy, rx)) sx = rx; else if (!wallAt(sy, x)) okp = false;
                     if (okp) {
-                        float kk = kReflectMax * (1.0f - (float)d / win);
+                        float kk = tune.reflect_max * (1.0f - (float)d / win);
                         if (!linkMark.empty() && linkMark[(size_t)sy * w + sx]) kk = std::max(kk, 0.5f * (1.0f - (float)d / 48.0f));   // Link on the stairs: clearly visible
                         blend(sy, sx, kk);
                     }

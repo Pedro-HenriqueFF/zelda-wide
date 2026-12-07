@@ -234,6 +234,11 @@ void section25(Ctx& t) {
             w.fadeMode = rnd() % beyond::kFadeModes; w.extendWorld = rnd() % 4 != 0; w.waterReflections = rnd() & 1; w.waterWaves = rnd() & 1;        // (the world beyond the map, the water switches ...)
             w.lighting = rnd() % 3 != 0; w.interiorsBig = rnd() & 1; w.minimapStyle = rnd() % 4; w.nesLimits = rnd() % 5 == 0;
             w.peekMap = rnd() % 4 == 0;                                                         // (the whole-map peek, also inside caves and dungeons)
+            if (rnd() % 5 == 0) {                                                               // (the settings file: random numbers inside their ranges, switches now and then)
+                Tuning rt; const auto& table = tuning::entries();
+                for (size_t i = 0; i < table.size(); i++) if (rnd() % 3 == 0) rt.set(i, table[i].lo + (table[i].hi - table[i].lo) * (double)(rnd() % 1001) / 1000.0);
+                w.applyTuning(rt, rnd() & 1);
+            }
             if (rnd() % 6 == 0) w.startGlide(*nes);
             const int n = 1 + rnd() % 3;
             for (int k = 0; k < n; k++) {
@@ -242,6 +247,7 @@ void section25(Ctx& t) {
             }
         }
         CHECK(sane); CHECK(frames_ > 350);
+        w.applyTuning(Tuning(), false);                                                         // (the colours and fades are shared with later sections)
     }
 
     // 25i. Stress: dungeon transitions with frozen sprites, lights and water: play frames in a dungeon room (random moat tiles, random sprites incl. Link's, random objects),
