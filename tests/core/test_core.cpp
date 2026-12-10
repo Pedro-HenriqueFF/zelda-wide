@@ -463,6 +463,88 @@ static void testIdleSkip() {
     }
 }
 
+// ---------------------------------------------------------------- the spin skip of lite frames (Nes::spinSkip)
+// A game like Zelda's: the NMI handler waits for the sprite-0 flag of the last frame to clear (BNE loop), then for the hit (BEQ loop). `crossPage`
+// puts the second loop where its taken branch crosses a page (one more cycle a pass).
+static std::vector<uint8_t> makeSpinRom(bool crossPage, bool lateEntry = false, int phase = 0) {
+    Asm a;
+    a.i(0x78).i(0xD8).ldx(0xFF).i(0x9A);
+    a.lda(0).sta(0x2000).sta(0x2001);
+    ppuAddr(a, 0x3F00);
+    for (uint8_t col : {0x0F, 0x16, 0x2A, 0x12}) a.lda(col).sta(0x2007);
+    ppuAddr(a, 0x0010);
+    for (int k = 0; k < 8; k++) a.lda(0xFF).sta(0x2007);
+    for (int k = 0; k < 8; k++) a.lda(0x00).sta(0x2007);
+    for (int k = 0; k < 8; k++) a.lda(0x00).sta(0x2007);
+    for (int k = 0; k < 8; k++) a.lda(0xFF).sta(0x2007);
+    ppuAddr(a, 0x2060);
+    a.lda(1).sta(0x2007).lda(2).sta(0x2007);
+    a.lda(0x1E).sta(0x0200).lda(1).sta(0x0201).lda(0).sta(0x0202).sta(0x0203);
+    a.lda(0x02).sta(0x4014);
+    a.lda(0).sta(0x2005).lda(0).sta(0x2005);
+    a.lda(0x1E).sta(0x2001);
+    a.lda(0x80).sta(0x2000);
+    uint16_t spin = a.pc(); a.i2(0x4C, spin);
+    a.pad(0xC400);
+    uint16_t nmi = a.pc();
+    if (lateEntry) for (int k = 0; k < 150; k++) a.i(0xEA);                                              // (the first read of $2002 comes lines into vblank, with its flag still set)
+    uint16_t w1 = a.pc(); a.i2(0xAD, 0x2002).i1(0x29, 0x40).i1(0xD0, (uint8_t)(w1 - (a.pc() + 2)));   // wait for the end of vblank
+    a.i2(0xAD, 0x2002);
+    for (int k = 0; k < phase; k++) a.i(0xEA);                                                           // (where in a line the second loop begins)
+    if (crossPage) a.pad(0xC4FA);                                                                        // (LDA at $C4FA: the branch at $C4FF returns across the page)
+    uint16_t w2 = a.pc(); a.i2(0xAD, 0x2002).i1(0x29, 0x40).i1(0xF0, (uint8_t)(w2 - (a.pc() + 2)));   // wait for the sprite-0 hit
+    a.i2(0xAD, 0x2002);
+    a.i1(0xE6, 0x10);                                                                                    // INC $10: one more frame of the game
+    a.i(0x40);
+    return makeRom(a.b, nmi);
+}
+
+static void testSpinSkip() {
+    for (int variant = 0; variant < 8 * 14; variant++) {
+        const bool cross = variant & 1, lagFree = variant & 2, late = variant & 4; const int phase = (variant >> 3) * 5;     // (0, 5, ... 65 NOPs: the loops begin at many dots of a line)
+        auto on = std::make_unique<Nes>(), off = std::make_unique<Nes>();
+        boot(*on, makeSpinRom(cross, late, phase)); boot(*off, makeSpinRom(cross, late, phase));
+        off->spinSkip = false; on->ppu.lite = off->ppu.lite = true; on->lagFree = off->lagFree = lagFree;
+        bool same = true; int firstDiff = -1;
+        for (int f = 0; f < 90; f++) {
+            on->runFrame(); off->runFrame();
+            if (f == 40) { on->ppu.ctrl &= 0x7F; off->ppu.ctrl &= 0x7F; }                    // (NMI off for a while: the loops are never entered)
+            if (f == 50) { on->ppu.ctrl |= 0x80; off->ppu.ctrl |= 0x80; }
+            if (f == 60) { on->ppu.mask = off->ppu.mask = 0; }                                  // (rendering off: no hit can come; the loop runs on)
+            if (f == 70) { on->ppu.mask = off->ppu.mask = 0x1E; }
+            const bool eq = on->cpu.pc == off->cpu.pc && on->cpu.totalCycles == off->cpu.totalCycles && on->cpu.a == off->cpu.a && on->cpu.x == off->cpu.x && on->cpu.y == off->cpu.y
+                && on->cpu.sp == off->cpu.sp && on->cpu.p == off->cpu.p && on->ppu.scanline == off->ppu.scanline && on->ppu.cycle == off->ppu.cycle
+                && on->ppu.status == off->ppu.status && on->ppu.spriteHitDot() == off->ppu.spriteHitDot() && on->lagCycles == off->lagCycles
+                && std::memcmp(on->ram, off->ram, sizeof on->ram) == 0;
+            if (!eq && firstDiff < 0) {
+                firstDiff = f;
+                std::printf("  frame %d: pc %04X/%04X cycles %llu/%llu a %02X/%02X x %02X/%02X y %02X/%02X p %02X/%02X scan %d/%d dot %d/%d status %02X/%02X hit %d/%d lag %d/%d\n", f,
+                    on->cpu.pc, off->cpu.pc, (unsigned long long)on->cpu.totalCycles, (unsigned long long)off->cpu.totalCycles, on->cpu.a, off->cpu.a, on->cpu.x, off->cpu.x, on->cpu.y, off->cpu.y,
+                    on->cpu.p, off->cpu.p, on->ppu.scanline, off->ppu.scanline, on->ppu.cycle, off->ppu.cycle, on->ppu.status, off->ppu.status, on->ppu.spriteHitDot(), off->ppu.spriteHitDot(), on->lagCycles, off->lagCycles);
+            }
+            same = same && eq;
+        }
+        CHECK(same);
+        if (!same) std::printf("spin skip differs from frame %d (variant %d: cross %d lagFree %d late %d phase %d)\n", firstDiff, variant, (int)cross, (int)lagFree, (int)late, phase);
+        CHECK(on->ram[0x10] > 40);                                                              // (the game really ran: the loops were left through the hit)
+        CHECK(on->ram[0x10] == off->ram[0x10]);
+    }
+    {   // cost: the spins are skipped
+        auto a = std::make_unique<Nes>(), b = std::make_unique<Nes>(); boot(*a, makeSpinRom(false)); boot(*b, makeSpinRom(false));
+        b->spinSkip = false; a->ppu.lite = b->ppu.lite = true; a->idleSkip = b->idleSkip = true;
+        auto time = [&](Nes& n) { auto t0 = std::chrono::steady_clock::now(); for (int f = 0; f < 300; f++) n.runFrame(); return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+        const double ta = time(*a), tb = time(*b);
+        std::printf("lite frame: spin skip %.3f ms, without %.3f ms\n", ta / 300, tb / 300);
+        CHECK(ta < tb);
+    }
+    {   // a full (not lite) frame never skips: same states with the switch on or off
+        auto x = std::make_unique<Nes>(), y = std::make_unique<Nes>(); boot(*x, makeSpinRom(false)); boot(*y, makeSpinRom(false));
+        y->spinSkip = false;
+        for (int f = 0; f < 6; f++) { x->runFrame(); y->runFrame(); }
+        CHECK(x->cpu.totalCycles == y->cpu.totalCycles && x->cpu.pc == y->cpu.pc && std::memcmp(x->ppu.framebuffer, y->ppu.framebuffer, sizeof x->ppu.framebuffer) == 0);
+    }
+}
+
 // ---------------------------------------------------------------- shadow games: Nes::cloneFrom and the lite PPU
 static void testClone() {
     auto src = std::make_unique<Nes>(); boot(*src, makeRenderRom(0));
@@ -1102,6 +1184,7 @@ int main() {
     testPpu();
     testLagFree();
     testIdleSkip();
+    testSpinSkip();
     testClone();
     testShadow();
     std::printf("%d checks, %d failures\n", checks, failures);

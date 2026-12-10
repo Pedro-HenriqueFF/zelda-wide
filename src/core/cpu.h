@@ -18,6 +18,8 @@ public:
     }
     bool nmiWaiting() const { return nmiPending; }    // an NMI is queued: the next step() services it
     void addCycles(uint64_t n) { totalCycles += n; }  // time passed without executing (Nes::runFrame's idle fast-forward)
+    // The state after `iterations` more passes of a three-instruction loop that ends with A = `result` (Nes::trySpinSkip): flags Z/N of A, the cycles; pc stays.
+    void skipLoop(uint8_t result, uint64_t cycles) { a = result; setZN(a); totalCycles += cycles; }
     bool inNmi() const { return nmiActive; }   // an NMI handler is running (from its entry until the RTI that returns to where the NMI came in)
 
     uint8_t  a = 0, x = 0, y = 0, sp = 0xFD, p = 0x24;

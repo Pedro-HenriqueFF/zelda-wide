@@ -11,6 +11,7 @@ using namespace wd;
 using namespace zelda;
 
 void section35(Ctx& t) {
+    beyond::gFadeModes[0] = {0.5f, 3.5f}; beyond::gSeamWidth = 256.f;       // (the shape tests were made with these; the player's own defaults differ)
     SECTION_BINDINGS
     constexpr int R = OverworldMap::TILE_ROWS;
     // 35a. The file: legend, patches, comments, and every kind of mistake leaves the old state alone.
@@ -179,4 +180,5 @@ void section35(Ctx& t) {
         ws.fadeMode = mode0;
         ws.extendWorld = true; ws.fog = fog0; ws.cloudShadow = cloud0; ws.lighting = light0;
     }
+    beyond::gFadeModes[0] = {0.25f, 3.5f}; beyond::gSeamWidth = 64.f;       // (back to the defaults)
 }

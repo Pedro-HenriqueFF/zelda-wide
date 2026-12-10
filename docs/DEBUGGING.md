@@ -7,7 +7,7 @@ Everything the program can tell you about itself, and what to send with a bug re
 | Option | What it does |
 |---|---|
 | `--trace` | prints the game mode, scene and decisions per frame (`[trace] ...` lines); redirect to a file for a report |
-| `--perf` | time per stage in the window title and in `<rom>.perf.txt` (render, world, water, light, shadows, screen-change timing); frames over 17.5 ms go to `<rom>.perf_spikes.txt` with the frames since the last screen change and the stage split: send it for hitches |
+| `--perf` | time per stage in the window title and in `<rom>.perf.txt` (render, world, water, light, shadows, screen-change timing); frames over 14 ms of work, or late / early ones, go to `<rom>.perf_spikes.txt`; every frame is a CSV row in `<rom>.perf_frames.txt` (game frame counter, Link, camera, buttons, timing; up to 40000 rows); send both for a stutter. The slow frames go to the spikes file with the frames since the last screen change and the stage split: send it for hitches |
 | `--verify` | on each screen change prints `[verify] screen $NN: x/y tiles differ from the game's live screen`: the ROM decoder against what the game laid out (a screen that differs a lot is shown as the game's own picture) |
 | `--record movie.zwm` | records the input of the run (see MOVIES.md) |
 | `--no-wide`, `--no-fog` | switch the widescreen / the fog off for comparison |

@@ -345,6 +345,20 @@ int main() {
             for (size_t j = 0; j < i; j++) uniq = uniq && std::string(table[i].name) != table[j].name;
         }
         CHECK(same && uniq && inRange && table.size() > 50);                      // the struct starts with the table's defaults
+        {   // the program starts with the table's defaults whether or not a settings file exists (the member defaults and the table must agree)
+            auto w_h = std::make_unique<Widescreen>(); Widescreen& w = *w_h; ShadowSet sh;
+            CHECK(w.enabled == def.wide && w.fog == def.fog && w.hudOverlay == def.hud_overlay && w.minimapStyle == def.minimap_style && w.caveBox == def.cave_boxes && w.interiorsBig == def.big_interiors);
+            CHECK(w.viewHeight == def.view_height && w.lighting == def.daynight && w.cloudShadow == def.clouds && w.waterReflections == def.water_reflections && w.waterWaves == def.water_waves);
+            CHECK(sh.enabled == def.shadows && w.fadeMode == def.fade_mode && w.extendWorld == def.extend_world && w.nesLimits == def.nes_limits);
+            CHECK(w.dayClock.dayFrames == def.day_frames && w.dayClock.boltMin == def.lightning_min && w.dayClock.boltSpread == def.lightning_spread && w.clouds.edge == def.cloud_edge && w.clouds.speedScale == def.cloud_speed);
+            CHECK(w.clouds.maxDark == 256 * def.cloud_shade / 100 && beyond::fadeFor(0).land == def.fade_land_a && beyond::fadeFor(1).land == def.fade_land_b && beyond::fadeFor(0).sea == def.fade_sea && beyond::gSeamWidth == def.seam_width);
+            CHECK(gPadLimits.deadZone == def.pad_dead_zone && gPadLimits.triggerPress == def.trigger_press && gPadLimits.triggerRelease == def.trigger_release && gPadLimits.flickPress == def.flick_press && gPadLimits.flickRelease == def.flick_release);
+            CHECK(gPadLimits.holdDelay == def.zoom_repeat_delay && gPadLimits.holdEvery == def.zoom_repeat_every && gPadLimits.tapHold == def.touchpad_hold && gPadLimits.swapAB == def.pad_swap_ab);
+            CHECK(gPadFeel.base == def.rumble_base && gPadFeel.step == def.rumble_step && gPadFeel.ms == def.rumble_ms && gPadFeel.msStep == def.rumble_ms_step && gPadFeel.deathMs == def.rumble_death_ms);
+            bool colours = true; const uint32_t want[geomap::kKinds] = {def.map_ground, def.map_gray_ground, def.map_sand, def.map_water, def.map_path, def.map_brown_wall, def.map_green_wall, def.map_gray_wall, def.map_green_tree, def.map_brown_tree, def.map_gray_tree, def.map_grave, def.map_entrance};
+            for (int k = 0; k < geomap::kKinds; k++) colours = colours && geomap::colorOf((geomap::Kind)k) == 0xFF000000u + want[k];
+            CHECK(colours);
+        }
         auto parseOf = [](const std::string& text, Tuning& t, std::vector<std::string>& w) { return tuning::parse(text, t, w); };
         {   // what a good file looks like: any case, spaces, comments of three kinds, a comment after a value, switch words, colours
             Tuning t; std::vector<std::string> w;
@@ -395,7 +409,7 @@ int main() {
             t.trigger_press = 1000; t.trigger_release = 31000; t.flick_press = 2000; t.flick_release = 31000; t.pad_swap_ab = true; t.rumble_base = 100;
             t.cloud_edge = 30.f; t.cloud_speed = 2.f; t.map_water = 0x112233; t.peek_dim = 0.25f; t.fade_land_a = 1.5f; t.fade_sea = 2.0f; t.seam_width = 100.f;
             Session::applyTuning(w, sh, t, false);
-            CHECK(w.fog && sh.enabled && w.minimapStyle == 2 && w.viewHeight == 448 && w.fadeMode == 0);      // switches untouched
+            CHECK(w.fog && sh.enabled && w.minimapStyle == 3 && w.viewHeight == 448 && w.fadeMode == 0);      // switches untouched
             CHECK(w.dayClock.dayFrames == 1000 && w.clouds.maxDark == 128 && w.tune.peek_dim == 0.25f && w.clouds.edge == 30.f && w.clouds.speedScale == 2.f);
             CHECK(gPadLimits.swapAB && gPadLimits.triggerRelease == 999 && gPadLimits.flickRelease == 1999 && gPadFeel.base == 100);
             CHECK(geomap::colorOf(geomap::kWater) == 0xFF112233u && beyond::fadeFor(0).land == 1.5f && beyond::fadeFor(0).sea == 2.0f && beyond::fadeFor(1).sea == 2.0f && beyond::gSeamWidth == 100.f);
@@ -411,7 +425,7 @@ int main() {
             CHECK(!w.fog && !sh.enabled && w.minimapStyle == 1 && w.viewHeight == 300 && w.fadeMode == 2);
             Session::applyTuning(w, sh, Tuning(), true);                          // (back to the defaults: later tests share these numbers)
             CHECK(w.fog && sh.enabled && !gPadLimits.swapAB && gPadLimits.triggerRelease == kTriggerRelease && gPadFeel.base == 0x4000 && geomap::colorOf(geomap::kWater) == 0xFF2038ECu);
-            CHECK(beyond::fadeFor(0).land == 0.5f && beyond::gSeamWidth == 256.f);
+            CHECK(beyond::fadeFor(0).land == 0.25f && beyond::gSeamWidth == 64.f);
         }
         {   // a controller with swapped buttons: south / west press B
             PadState p; p.south = true; gPadLimits.swapAB = true;

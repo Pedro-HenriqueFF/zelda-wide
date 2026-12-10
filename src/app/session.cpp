@@ -104,9 +104,9 @@ void Session::stepFrame(uint8_t rawInput) {
     } else if (!wide.mazeFading()) {
         nes.pad1 = input;
         if (saveFade >= kFadeFrames) { saveFade = 0; holdBlack = 1; wide.requestSave(nes); }
-        wide.prepareFrame(nes);
-        nes.runFrame();
-        wide.afterFrame(nes);
+        { perf::Scope ps(perf::kCapture); wide.prepareFrame(nes); }
+        { perf::Scope ps(perf::kGame); nes.runFrame(); }                                           // (--perf splits the frame: the game, the compositor's bookkeeping, the skips)
+        { perf::Scope ps(perf::kCapture); wide.afterFrame(nes); }
         { perf::Scope ps(perf::kShadowStep); shadows.update(nes); }                                 // the shadow games of the neighbouring screens (N)
         if (shadows.handOffsNo != lastHandOffsNo) { lastHandOffsNo = shadows.handOffsNo; say("[shadows] hand-off NOT done: %s\n", shadows.lastHandOffNo.c_str()); }   // (the screen's monsters start afresh: Page Up writes shadow_debug.txt with the events before it)
 
@@ -114,6 +114,7 @@ void Session::stepFrame(uint8_t rawInput) {
         // animation without showing it, then let Link walk the few pixels the game moved him (startGlide).
         // Everything else (walking out of a cave, dungeon scrolls) plays normally.
         if (wide.enabled && wide.available()) {
+            perf::Scope skipScope(perf::kSkip);
             // The inventory screen (MenuState: 8 = open on the overworld, 7 in dungeons) normally slides down over
             // 78 frames and back up again. Skip both slides: it simply appears, and disappears, whole.
             const int mode0 = nes.ram[zelda::kGameMode];

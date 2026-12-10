@@ -12,7 +12,7 @@
     X("Start-up switches (the F-keys change them while playing; the file sets them when the program starts and when it is saved)", Bool, wide, true, 0, 1, "widescreen (F3)") \
     X("", Bool, fog, true, 0, 1, "fog of war (F2)") \
     X("", Bool, hud_overlay, true, 0, 1, "status bar as a transparent overlay (F7)") \
-    X("", Int, minimap_style, 2, 0, 3, "minimap: 0 original, 1 blue screens, 2 scaled picture, 3 geography (F8)") \
+    X("", Int, minimap_style, 3, 0, 3, "minimap: 0 original, 1 blue screens, 2 scaled picture, 3 geography (F8)") \
     X("", Bool, cave_boxes, true, 0, 1, "caves and shops in a box over the overworld (F9)") \
     X("", Bool, big_interiors, true, 0, 1, "caves and dungeons use the big picture (F6)") \
     X("", Int, view_height, 448, 176, 704, "world pixels visible below the status bar (176 = one screen tall; F4)") \
@@ -21,11 +21,12 @@
     X("", Bool, water_reflections, true, 0, 1, "reflections in water (End)") \
     X("", Bool, water_waves, true, 0, 1, "waves on lakes and the sea (Page Down)") \
     X("", Bool, shadows, true, 0, 1, "neighbour screens keep running (N)") \
-    X("", Int, fade_mode, 0, 0, 2, "edge of the world: 0 fades 0.5 + sea 3.5 screens, 1 fades 1, 2 no fade (B)") \
+    X("", Int, fade_mode, 0, 0, 2, "edge of the world: 0 fades 0.25 + sea 3.5 screens, 1 fades 1, 2 no fade (B)") \
     X("", Bool, extend_world, true, 0, 1, "terrain and sea beyond the map") \
     X("", Bool, nes_limits, false, 0, 1, "the NES's own sprite limits and slowdown (Insert)") \
     X("", Bool, pad_effects, true, 0, 1, "controller rumble and light (read when the program starts)") \
-    X("", Bool, fullscreen, false, 0, 1, "start in fullscreen (read when the program starts)") \
+    X("", Bool, fullscreen, true, 0, 1, "start in fullscreen (read when the program starts)") \
+    X("", Bool, vsync, false, 0, 1, "show each frame on the display's refresh (read when the program starts; a high-refresh monitor may look smoother)") \
     X("Light and day", Int, day_frames, 36000, 600, 20000000, "frames in one whole day (36000 = 10 minutes)") \
     X("", Float, night_floor, 0.17, 0.0, 1.0, "brightness of the overworld at the darkest night") \
     X("", Float, dungeon_lit, 0.55, 0.0, 1.0, "brightness of a lit dungeon room") \
@@ -68,10 +69,10 @@
     X("", Color, map_grave, 0x8C8C98, 0, 0xFFFFFF, "map colour of graves") \
     X("", Color, map_entrance, 0x000000, 0, 0xFFFFFF, "map colour of cave mouths and stairs") \
     X("", Float, peek_dim, 0.55, 0.0, 1.0, "how dark the game goes behind the whole-map peek") \
-    X("World beyond the map", Float, fade_land_a, 0.5, 0.0, 2.5, "fade mode 0: how far land fades out past the map edge (screens)") \
+    X("World beyond the map", Float, fade_land_a, 0.25, 0.0, 2.5, "fade mode 0: how far land fades out past the map edge (screens)") \
     X("", Float, fade_land_b, 1.0, 0.0, 2.5, "fade mode 1: how far land fades out (screens)") \
     X("", Float, fade_sea, 3.5, 0.0, 4.0, "fade modes 0 and 1: how far the sea fades out (screens)") \
-    X("", Float, seam_width, 256.0, 16.0, 1024.0, "width (pixels) of the curve where land meets the sea") \
+    X("", Float, seam_width, 64.0, 16.0, 1024.0, "width (pixels) of the curve where land meets the sea") \
     X("Water", Float, reflect_max, 0.42, 0.0, 1.0, "share of the scenery's reflection right under the shore") \
     X("", Int, reflect_len, 40, 0, 40, "pixels a wall's reflection reaches below the shore (40 at most)")
 

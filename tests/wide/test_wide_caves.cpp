@@ -203,7 +203,7 @@ void section15(Ctx& t) {
     // 15. The overworld map stays while Link walks down the stairs into a dungeon (the game already says "dungeon", but the
     //     overworld is still on screen); in a dungeon the game's own map is used.
     {
-        auto s_h = std::make_unique<Widescreen>(); Widescreen& s = *s_h; s.init(*nes, err); s.unfogAnim = false; s.cloudShadow = false; s.lighting = false; s.viewHeight = 176; s.caveBox = true;
+        auto s_h = std::make_unique<Widescreen>(); Widescreen& s = *s_h; s.init(*nes, err); s.minimapStyle = 2; s.unfogAnim = false; s.cloudShadow = false; s.lighting = false; s.viewHeight = 176; s.caveBox = true;
         setState(5, 0x23); frames(s, 3, aspect);
         for (int col = 0; col < 32; col++) for (int row = 0; row < 22; row++)
             nes->ppu.vramWrite(0x2000 + (8 + row) * 32 + col, decoded[col * 22 + row]);

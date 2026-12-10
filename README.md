@@ -71,7 +71,7 @@ On the **file select** and the **CONTINUE / SAVE / RETRY** screen, up / down mov
 |-----|----------|
 | `F1` | day/night cycle and lights |
 | `F2` | fog of war (off = reveal the map) |
-| `B` | how far the world beyond the map reaches (3 fade settings; default land 0.5 + sea 3.5 screens) |
+| `B` | how far the world beyond the map reaches (3 fade settings; default land 0.25 + sea 3.5 screens) |
 | `F3` | widescreen on/off |
 | `Q` / `E` | previous / next B item |
 | `F4` / `+` / `-` | zoom (hold `+` / `-` for continuous zoom) |

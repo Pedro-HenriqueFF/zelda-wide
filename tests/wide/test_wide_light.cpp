@@ -187,6 +187,7 @@ void section26(Ctx& t) {
             CHECK(w.lightSources.size() == 1 && w.lightSources[0].x == 256 + 3 * 8 + 8 && w.lightSources[0].b > w.lightSources[0].r);
         }
         const int room = 0x0B;
+        nes->cpuWrite(0x6AFE + room, 0); nes->cpuWrite(0x67F + room, 0);                           // (the stress test of section 25 leaves random attribute / flag bytes: a quest rule or a found secret there would make this armos an ordinary one)
         // armos monsters: blue, the secret one (in its place) red, and the light follows them
         clear(); nes->ram[kObjState + 2] = 1; nes->ram[kObjType + 2] = kTypeArmos; nes->ram[kObjX + 2] = 0x50; nes->ram[kObjY + 2] = 0x60;
         l = lights(0x23, true);

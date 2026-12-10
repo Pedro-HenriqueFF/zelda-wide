@@ -200,7 +200,7 @@ public:
     bool smoothScroll = true;   // dungeon scrolls up/down ease between the game's 8 px steps (2 px a frame, like sideways)
     bool cloudShadow = true;    // F12: clouds drift over the overworld and shade the picture (Link and monsters included)
     bool hudOverlay = true;     // F7: the status bar as a transparent overlay in the corners (off = the original bar on top)
-    int  minimapStyle = 2;      // F8: 0 = the original grey map, 1 = discovered screens in blue, 2 = a scaled-down picture of the world, 3 = simplified geography (terrain classes)
+    int  minimapStyle = 3;      // F8: 0 = the original grey map, 1 = discovered screens in blue, 2 = a scaled-down picture of the world, 3 = simplified geography (terrain classes)
     bool peekMap = false;       // hold (touchpad / M): the whole explored overworld as a big geography map over the picture
     bool interiorsBig = true;   // F6: caves, shops and dungeons use the big full-size picture (after the transition)
     Tuning tune;                // the numbers of <rom>.settings.txt (applyTuning)

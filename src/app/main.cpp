@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <ctime>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -120,7 +121,9 @@ static uint8_t readInput(const PadState* pad) {
 }
 
 // PrintScreen: the window as the player sees it (the picture with its boxes, HUD and dim) as a BMP in the current folder.
-static constexpr double kSpikeMs = 17.5;            // a frame that works longer than this misses its 16.6 ms slot
+static constexpr double kSpikeMs = 14.0;            // a frame that works longer than this is close to missing its 16.6 ms slot
+static constexpr double kLateMs = 20.0, kEarlyMs = 8.0;   // frames that start this long after / before the one before (a missed slot and the catch-up after it)
+static std::thread gShotThread;                     // the screenshot being written (joined before the next one and at exit)
 static void saveScreenshot(const Canvas& canvas, const Overlay& ov, int winW, int winH) {
     char name[64]; const std::time_t t = std::time(nullptr); std::tm tmv{};
 #ifdef _WIN32
@@ -132,7 +135,12 @@ static void saveScreenshot(const Canvas& canvas, const Overlay& ov, int winW, in
     std::string path = name;
     for (int n = 2; std::ifstream(path).good() && n < 100; n++) path = std::string(name).insert(std::strlen(name) - 4, "_" + std::to_string(n));   // (two in one second)
     if (winW <= 0 || winH <= 0) { std::printf("Screenshot: the window has no size yet\n"); return; }
-    std::printf(writeBmp(path, composeWindow(canvas, ov, 0, winW, winH)) ? "Screenshot written: %s\n" : "Could not write %s\n", path.c_str());
+    // (The window is redrawn in software and written as a BMP: about a quarter of a second. That happens on another thread, with copies of what it needs,
+    // so the game does not freeze while the picture is saved.)
+    if (gShotThread.joinable()) gShotThread.join();
+    gShotThread = std::thread([path, canvas, ov, winW, winH]() {
+        std::printf(writeBmp(path, composeWindow(canvas, ov, 0, winW, winH)) ? "Screenshot written: %s\n" : "Could not write %s\n", path.c_str());
+    });
 }
 
 int main(int argc, char** argv) {
@@ -227,7 +235,7 @@ int main(int argc, char** argv) {
     SDL_Window* win = SDL_CreateWindow("Zelda Wide", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        1280, 720, SDL_WINDOW_RESIZABLE);
     if (win && tuneNow.fullscreen) SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
-    SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED) : nullptr;
+    SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | (tuneNow.vsync ? SDL_RENDERER_PRESENTVSYNC : 0)) : nullptr;
     if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!win || !ren) { std::fprintf(stderr, "Window/renderer failed: %s\n", SDL_GetError()); return 1; }
     SDL_Texture* tex = nullptr;
@@ -287,15 +295,22 @@ int main(int argc, char** argv) {
     // --perf: frames that took longer than the 60 fps budget, with where in a screen change they fell (<rom>.perf_spikes.txt): a stall in the middle of a
     // scroll shows as "+37 since the screen change" with the stage that ate the time.
     std::vector<std::string> spikes; std::string spikeFile = savePath.substr(0, savePath.size() - 4) + ".perf_spikes.txt";
-    double stageAtStart[perf::kStages] = {}; int perfFrame = 0, sinceChange = 0, lastScreen = -2, lastMode = -1; bool spikesDirty = false;
+    double stageAtStart[perf::kStages] = {}; int perfFrame = 0, sinceChange = 0, lastScreen = -2;  bool spikesDirty = false; Uint64 prevT0 = 0;
+    // --perf also writes every frame as one CSV row (<rom>.perf_frames.txt): what the GAME did (its own frame counter, Link's place, the camera, the buttons) beside when
+    // the frame started and how long it worked, so a stutter can be told apart: the game stepping unevenly, the camera, or the timing.
+    std::ofstream framesOut; std::vector<std::string> frameRows; int frameRowsWritten = 0; Uint64 firstT0 = 0;
+    constexpr int kMaxFrameRows = 40000;                // (about 11 minutes)
     auto flushSpikes = [&]() {
+        if (framesOut.is_open() && !frameRows.empty()) { for (const std::string& r : frameRows) framesOut << r << "\n"; framesOut.flush(); frameRowsWritten += (int)frameRows.size(); frameRows.clear(); }
         if (!spikesDirty) return;
         spikesDirty = false;
-        std::ofstream sf(spikeFile); sf << "Frames over " << kSpikeMs << " ms of work (not counting the wait for the next frame), newest last. 'since change' = frames since the screen or the game mode changed.\n";
+        std::ofstream sf(spikeFile); sf << "Frames with more than " << kSpikeMs << " ms of work (the wait for the next frame not counted), or that started later than " << kLateMs << " ms or earlier than " << kEarlyMs << " ms after the one before (a missed slot and its catch-up), newest last. 'since screen change' = frames since the screen changed (or a scroll began).\n";
         for (const std::string& l : spikes) sf << l << "\n";
     };
     while (running) {
         const Uint64 frameT0 = SDL_GetPerformanceCounter();
+        const double period = prevT0 ? (double)(frameT0 - prevT0) * 1000.0 / (double)freq : 16.7;   // ms since the previous frame started (the wait included)
+        prevT0 = frameT0;
         if (perf::enabled) std::copy(perf::total, perf::total + perf::kStages, stageAtStart);
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -367,7 +382,8 @@ int main(int argc, char** argv) {
             case Tap::HoldEnd:   cmds[nCmds++] = Session::kCmdPeekOff; break;
             case Tap::None:      break;
         }
-        if (keys[SDL_SCANCODE_M] != peekKeyDown) { peekKeyDown = keys[SDL_SCANCODE_M]; cmds[nCmds++] = peekKeyDown ? Session::kCmdPeekOn : Session::kCmdPeekOff; }
+        const bool mDown = keys[SDL_SCANCODE_M] != 0;
+        if (mDown != peekKeyDown) { peekKeyDown = mDown; cmds[nCmds++] = peekKeyDown ? Session::kCmdPeekOn : Session::kCmdPeekOff; }
         switch (rightFlick.update(padNow.rightX, padNow.rightY)) {
             case Flick::Up:    cmds[nCmds++] = Session::kCmdFog; break;
             case Flick::Right: cmds[nCmds++] = Session::kCmdLighting; break;
@@ -485,11 +501,17 @@ int main(int argc, char** argv) {
         if (perf::enabled) {
             perfFrame++;
             const int scr = wide.currentScreen(), mode = nes.ram[zelda::kGameMode];
-            if (scr != lastScreen || mode != lastMode) sinceChange = 0; else sinceChange++;
-            lastScreen = scr; lastMode = mode;
+            if (scr != lastScreen || mode == zelda::kModeScroll || mode == zelda::kModeLeave) sinceChange = 0; else sinceChange++;
+            lastScreen = scr;
             const double work = (double)(SDL_GetPerformanceCounter() - frameT0) * 1000.0 / (double)freq;
-            if (work > kSpikeMs) {
-                char head[120]; std::snprintf(head, sizeof head, "frame %d  +%d since change  screen %d  mode %d  work %.1f ms |", perfFrame, sinceChange, scr, mode, work);
+            if (!firstT0) { firstT0 = frameT0; framesOut.open(savePath.substr(0, savePath.size() - 4) + ".perf_frames.txt"); framesOut << "frame,ms,work,period,gameFrame,linkX,linkY,camX,camY,buttons,mode,screen,glide\n"; }
+            if (frameRowsWritten + (int)frameRows.size() < kMaxFrameRows) {
+                char row[200]; std::snprintf(row, sizeof row, "%d,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d", perfFrame, (double)(frameT0 - firstT0) * 1000.0 / (double)freq, work, period,
+                    nes.ram[zelda::kFrameCounter], nes.ram[zelda::kObjX], nes.ram[zelda::kObjY], wide.cameraX(), wide.cameraY(), (int)input, mode, scr, wide.gliding() ? 1 : 0);
+                frameRows.push_back(row);
+            }
+            if (work > kSpikeMs || period > kLateMs || period < kEarlyMs) {
+                char head[140]; std::snprintf(head, sizeof head, "frame %d  +%d since screen change  screen %d  mode %d  work %.1f ms, start %.1f ms after the last |", perfFrame, sinceChange, scr, mode, work, period);
                 std::string line = head;
                 for (int i = 0; i < perf::kStages; i++) { const double d = perf::total[i] - stageAtStart[i]; if (i != perf::kWait && d >= 0.3) { char b[48]; std::snprintf(b, sizeof b, " %s %.1f", perf::kNames[i], d); line += b; } }
                 spikes.push_back(line); if (spikes.size() > 600) spikes.erase(spikes.begin(), spikes.begin() + 100);
@@ -565,6 +587,7 @@ int main(int argc, char** argv) {
     if (mistTex) SDL_DestroyTexture(mistTex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
+    if (gShotThread.joinable()) gShotThread.join();
     SDL_Quit();
     return 0;
 }

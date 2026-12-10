@@ -3,9 +3,13 @@
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## 134
+- Screen changes cost less: the hidden frames the game runs while the screen changes (and the neighbour screens' frames) no longer step through the game's two waits on the status register one instruction at a time. The result is identical, but the frame that crosses a border now takes much less time (it used to run over its 16.6 ms slot and show as a small hitch).
 - Settings file: `<rom>.settings.txt` holds the start-up switches and 48 numbers (day length, night and dungeon brightness, Link's sight, clouds, maze mist, water reflections, the fade and seam beyond the map, the geography map's colours, controller dead zones, rumble, swapped A/B). It is read when the program starts and again every time you save it; `Delete` writes a template with every setting.
-- `PrintScreen` saves a screenshot of the window.
-- `--perf` also writes `<rom>.perf_spikes.txt`: every frame that took longer than 17.5 ms, with where it fell in a screen change and which stages used the time.
+- New defaults (from your settings): the minimap starts in the geography style, the game starts in fullscreen, the land beyond the map fades over 0.25 screens, and the land-sea seam curve is 64 px wide.
+- `--perf` also writes `<rom>.perf_frames.txt`: one row per frame (the game's own frame counter, Link's place, the camera, the buttons, timing), to tell an uneven game step from an uneven picture or timing.
+- `vsync = on` in the settings file shows frames on the display's refresh (read at start; off by default).
+- `PrintScreen` saves a screenshot of the window (written in the background: the game does not stop while it is saved).
+- `--perf` also writes `<rom>.perf_spikes.txt`: every frame with more than 14 ms of work, or one that started late or early (a missed slot and its catch-up), with the frames since the last screen change and the split into game, bookkeeping, skips, render and the other stages.
 - Movies store the settings they were recorded with (older movies still play).
 
 ## 133

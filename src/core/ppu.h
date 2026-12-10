@@ -40,6 +40,7 @@ public:
         if (scanline > 241 || (scanline == 241 && cycle >= 1)) return 0;
         return (241 - scanline) * 341 + (1 - cycle);
     }
+    int      spriteHitDot() const { return spr0HitDot; }   // the dot of this line where the sprite-0 flag will be set, -1 = none (Nes::trySpinSkip)
     bool     nmiOut = false;            // set when the PPU wants the CPU to take an NMI
 
     // Exposed so the custom renderer can use them later.

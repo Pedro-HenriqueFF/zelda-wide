@@ -1,3 +1,4 @@
+#include <atomic>
 // Widescreen: drawing the decoded overworld (fog, seams, secret marks), the game's own room and its overhang.
 #include <functional>
 #include "wide/widescreen_internal.h"
@@ -316,8 +317,12 @@ void Widescreen::drawWorld(Nes& nes, Canvas& out, int camX, int camY, int slot, 
             if (useVis) {                                            // (the glow of a room only changes with the explored rooms or the screen data: worked out once per pixel)
                 std::vector<uint16_t>& vm = fogVisMap[room];
                 if (vm.empty()) vm.assign((size_t)ROOM_W * ROOM_H, 0xFFFF);
-                uint16_t& cv = vm[(size_t)ly * ROOM_W + lx];
-                if (cv == 0xFFFF) cv = (uint16_t)seamVis(rv, room, lx, ly, wxp, wyp);
+                // (Pixels beyond the map all read the cell of the border room they continue, so two threads can reach the same cell: they work out the same
+                // number, but the plain write was a data race (TSan). A relaxed atomic access is the same code on every compiler we build with.)
+                static_assert(sizeof(std::atomic<uint16_t>) == sizeof(uint16_t) && std::atomic<uint16_t>::is_always_lock_free, "the memo is accessed as atomics");
+                auto* cell = reinterpret_cast<std::atomic<uint16_t>*>(&vm[(size_t)ly * ROOM_W + lx]);
+                int cv = cell->load(std::memory_order_relaxed);
+                if (cv == 0xFFFF) { cv = (uint16_t)seamVis(rv, room, lx, ly, wxp, wyp); cell->store((uint16_t)cv, std::memory_order_relaxed); }
                 v = cv;
             } else v = seamVis(rv, room, lx, ly, wxp, wyp);
         }

@@ -4,8 +4,8 @@
 
 namespace perf {
 
-enum Stage { kEmu, kRender, kWorld, kWaterA, kWaterB, kClouds, kLight, kUpload, kPresent, kWait, kPrep, kRoom, kBackdrop, kRoomWater, kShadowStep, kShadowDraw, kShadowLight, kStages };
-inline const char* const kNames[kStages] = {"emu", "render", "world", "waterA", "waterB", "clouds", "light", "upload", "present", "wait", "prep", "room", "backdrop", "roomWater", "shadowStep", "shadowDraw", "shadowLight"};
+enum Stage { kEmu, kRender, kWorld, kWaterA, kWaterB, kClouds, kLight, kUpload, kPresent, kWait, kPrep, kRoom, kBackdrop, kRoomWater, kShadowStep, kShadowDraw, kShadowLight, kGame, kCapture, kSkip, kStages };
+inline const char* const kNames[kStages] = {"emu", "render", "world", "waterA", "waterB", "clouds", "light", "upload", "present", "wait", "prep", "room", "backdrop", "roomWater", "shadowStep", "shadowDraw", "shadowLight", "game", "capture", "skip"};
 inline bool enabled = false;
 inline double total[kStages] = {};      // ms since the last report
 inline int frames = 0;

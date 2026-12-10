@@ -41,10 +41,17 @@ public:
     // Lite frames only: when the CPU idles in the game's main loop (`JMP` to itself, Zelda's LoopForever, between two NMIs) the dots up to
     // the next vblank are stepped in one go instead of one JMP at a time. The state afterwards is identical (tests compare it).
     bool    idleSkip = true;
+    // Lite frames only: the game's NMI handler spins on the PPU status register twice every frame (`LDA $2002 / AND #$40 / BNE` waiting for the
+    // sprite-0 flag of the last frame to clear at the end of vblank, then `... / BEQ` waiting for the sprite-0 hit; Z_07.asm 436-452, Z_05.asm 1263).
+    // That is about half of the instructions a hidden frame runs. While nothing can change the flag the whole loops are stepped in one go: the
+    // registers, cycle count and PPU state afterwards are exactly those of running every iteration (tests compare them).
+    bool    spinSkip = true;
     int     lagCycles = 0;                       // the CPU cycles given to the handler that way in the last frame
     static constexpr int kLagBudget = 45000;
+    static constexpr int kSpinMarginIters = 3;                    // the spin skip stops this many iterations before the flag can change
     static constexpr int kIdleMarginDots = 400;                   // the idle fast-forward stops this many dots short of vblank (an odd frame's short line, the NMI edge)
 private:
+    bool    trySpinSkip();                       // the spin skip: true when it stepped some iterations
     bool    strobe = false;
     uint8_t padShift = 0;
     int     dmaStall = 0;

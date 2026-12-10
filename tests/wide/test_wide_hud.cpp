@@ -15,7 +15,7 @@ void section12(Ctx& t) {
     // 12. The status bar as a transparent overlay (default): the world fills the whole canvas, the four pieces of the
     //     bar are separate overlay pictures placed in the corners.
     {
-        auto h_h = std::make_unique<Widescreen>(); Widescreen& h = *h_h; h.init(*nes, err); h.unfogAnim = false; h.cloudShadow = false; h.lighting = false; h.viewHeight = 176;
+        auto h_h = std::make_unique<Widescreen>(); Widescreen& h = *h_h; h.init(*nes, err); h.minimapStyle = 2; h.unfogAnim = false; h.cloudShadow = false; h.lighting = false; h.viewHeight = 176;
         CHECK(h.hudOverlay);                                  // on by default
         // a status bar with a single white pixel at (180, 45) [life piece], everything else black
         for (int i = 0; i < Ppu::W * 64; i++) nes->ppu.framebuffer[i] = 0xFF000000;
