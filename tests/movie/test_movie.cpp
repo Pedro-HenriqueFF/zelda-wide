@@ -9,6 +9,7 @@
 #include "app/movie.h"
 #include "app/gamepad.h"
 #include "app/menu_input.h"
+#include "app/file_menu.h"
 #include "app/pad_feedback.h"
 #include "wide/geomap.h"
 #include "app/replay.h"
@@ -22,6 +23,43 @@
 #include "util/parallel.h"
 
 namespace {
+// A stand-in for the game's file select, registration and elimination (the logic read in Z_02.asm: the cursor on a file that cannot be chosen is
+// moved on by the game, START on the menu goes to the next submode, entries 3 / 4 go to modes $E / $F, SELECT cycles, START on END leaves).
+struct FakeFileGame {
+    uint8_t prev = 0; int initLeft = 0, frames = 0; int loaded = -1; std::vector<int> deleted; int ended = 0;
+    void operator()(Nes& nes) {
+        auto& r = nes.ram; frames++;
+        const uint8_t pressed = (uint8_t)(nes.pad1 & ~prev), pad = nes.pad1; prev = nes.pad1;
+        uint8_t& mode = r[zelda::kGameMode]; uint8_t& sub = r[zelda::kGameSubmode]; uint8_t& upd = r[zelda::kIsUpdatingMode]; uint8_t& cur = r[zelda::kCurSaveSlot];
+        const auto act = [&](int i) { return r[zelda::kIsSaveSlotActive + i] != 0; };
+        if (mode == zelda::kModeTitle) { mode = zelda::kModeFileSelect; upd = 0; sub = 0; return; }       // (mode 0 submode 1 = the checks, then the file select)
+        if (!upd) {
+            if (initLeft == 0) initLeft = 4;
+            if (--initLeft == 0) {
+                upd = 1; sub = 0;
+                if (mode == zelda::kModeRegister) { cur = 0; while (cur < 3 && act(cur)) cur++; }
+                else if (mode == zelda::kModeElimination) cur = 0;
+            }
+            return;
+        }
+        if (mode == zelda::kModeFileSelect) {
+            if (sub == 0) {
+                if (pressed & BTN_START) { sub = 1; return; }
+                if (pressed & BTN_SELECT) cur = (uint8_t)((cur + 1) % 5);
+                while (!act(cur)) cur = (uint8_t)((cur + 1) % 5);                // an entry that cannot be chosen: the game moves on
+            } else if (cur < 3) { mode = zelda::kModeLoad; loaded = cur; }
+            else { mode = (uint8_t)(cur + 0x0B); upd = 0; sub = 0; }
+        } else if (mode == zelda::kModeRegister) {
+            if ((pressed & BTN_START) && cur == 3) { ended++; mode = zelda::kModeTitle; sub = 1; upd = 1; return; }
+            if (pressed & BTN_SELECT) { cur = (uint8_t)((cur + 1) % 4); while (cur < 3 && act(cur)) cur = (uint8_t)((cur + 1) % 4); }
+        } else if (mode == zelda::kModeElimination) {
+            if (pad == BTN_START && pressed == BTN_START) {
+                if (cur == 3) { mode = zelda::kModeRegister; upd = 0; sub = 0; }
+                else { deleted.push_back(cur); r[zelda::kIsSaveSlotActive + cur] = 0; }
+            } else if (pressed & BTN_SELECT) cur = (uint8_t)((cur + 1) % 4);
+        }
+    }
+};
 // The synthetic ROM plus a game of a few instructions: reset puts the game in overworld play and enables the NMI; the NMI reads the controller into $20 and counts frames in $21.
 std::vector<uint8_t> gameRom() {
     std::vector<uint8_t> img = makeFakeZeldaRom();
@@ -48,11 +86,12 @@ Movie makeMovie(int frames) {
     return m;
 }
 
-bool play(const Movie& m, std::vector<FrameHash>& h, std::string& err, int* spinThreads = nullptr, const ReplayOptions& opt = ReplayOptions()) {
+bool play(const Movie& m, std::vector<FrameHash>& h, std::string& err, int* spinThreads = nullptr, const ReplayOptions& opt = ReplayOptions(), bool* fileMenu = nullptr) {
     auto nes = std::make_unique<Nes>(); auto wide = std::make_unique<Widescreen>(); auto shadows = std::make_unique<ShadowSet>();
     if (!nes->cart.loadFromMemory(gameRom(), err)) return false;
     const bool ok = replayMovie(*nes, *wide, *shadows, m, opt, h, err);
     if (spinThreads) *spinThreads = shadows->spinThreads;
+    if (fileMenu) *fileMenu = wide->fileMenu;
     return ok;
 }
 }
@@ -334,6 +373,126 @@ int main() {
           gPadFeel = PadFeel(); }
     }
     // ---- the settings file (util/tuning.h) ----
+    stage("file menu");
+    {   // the file select, save file first: the box, the cursor, the game's own registration and elimination driven with scripted buttons
+        auto nes_h = std::make_unique<Nes>(); Nes& nes = *nes_h;
+        FakeFileGame game; filemenu::Step stepGame = [&](Nes& n) { game(n); };
+        Widescreen::FileBox box; bool hidden = false;
+        auto setup = [&](bool a0, bool a1, bool a2) {
+            std::memset(nes.ram, 0, sizeof nes.ram); game = FakeFileGame(); box = Widescreen::FileBox(); hidden = false;
+            nes.ram[zelda::kGameMode] = zelda::kModeFileSelect; nes.ram[zelda::kIsUpdatingMode] = 1; nes.ram[zelda::kGameSubmode] = 0;
+            nes.ram[zelda::kIsSaveSlotActive] = a0; nes.ram[zelda::kIsSaveSlotActive + 1] = a1; nes.ram[zelda::kIsSaveSlotActive + 2] = a2;
+            nes.ram[zelda::kIsSaveSlotActive + 3] = nes.ram[zelda::kIsSaveSlotActive + 4] = 1;
+        };
+        auto press = [&](uint8_t b) { return filemenu::step(nes, box, b, b, hidden, stepGame); };    // one frame of this button going down
+        auto ramOf = [&](uint16_t a) { return nes.ram[a]; };
+        setup(false, true, true);                                                  // browse: starts on the first file that exists, moves over the three files only
+        press(0); CHECK_EQ(box.slot, 1); CHECK_EQ(box.phase, 0);
+        CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3);                                   // the game's cursor is parked on REGISTER (always chosen), so it never moves ours
+        CHECK_EQ(ramOf(zelda::kSpriteRam), 0x74);                                  // the heart is drawn at the file's line
+        CHECK_EQ(press(BTN_DOWN), BTN_DOWN); CHECK_EQ(box.slot, 2); CHECK_EQ(ramOf(zelda::kSpriteRam), 0x8C);
+        press(BTN_DOWN); CHECK_EQ(box.slot, 0); CHECK_EQ(ramOf(zelda::kSpriteRam), 0x5C);      // (an empty file can be under the cursor)
+        press(BTN_UP); CHECK_EQ(box.slot, 2);
+        CHECK_EQ(press(BTN_START), 0);                                             // the game never sees START / SELECT here
+        CHECK_EQ(box.phase, (int)filemenu::kOptions);                              // (START chose the used file)
+        game(nes); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3);                        // one game frame later the cursor is still where we parked it
+        press(BTN_B); CHECK_EQ(box.phase, 0);
+        CHECK_EQ(press(BTN_SELECT), 0); CHECK_EQ(box.slot, 0);                     // SELECT = the next file
+        press(BTN_A);                                                              // an empty file: the game's registration, the file ready
+        CHECK(hidden); CHECK_EQ(ramOf(zelda::kGameMode), zelda::kModeRegister); CHECK_EQ(ramOf(zelda::kIsUpdatingMode), 1); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 0);
+        CHECK(game.loaded < 0 && game.deleted.empty());
+        setup(true, false, false); box.slot = 0; press(0);                          // two free files: the game starts on the first one, SELECT moves on to the chosen one
+        press(BTN_DOWN); press(BTN_DOWN); CHECK_EQ(box.slot, 2);
+        press(BTN_A); CHECK_EQ(ramOf(zelda::kGameMode), zelda::kModeRegister); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 2);
+        setup(true, true, true); press(0);                                         // PLAY: the game sees START on that file
+        press(BTN_DOWN); CHECK_EQ(box.slot, 1);
+        press(BTN_A); CHECK_EQ(box.phase, (int)filemenu::kOptions); CHECK_EQ(box.choice, (int)filemenu::kPlay);
+        press(BTN_DOWN); CHECK_EQ(box.choice, (int)filemenu::kDelete); press(BTN_DOWN); CHECK_EQ(box.choice, (int)filemenu::kBack); press(BTN_DOWN); CHECK_EQ(box.choice, 0);
+        press(BTN_UP); CHECK_EQ(box.choice, (int)filemenu::kBack);
+        press(BTN_A); CHECK_EQ(box.phase, 0);                                      // BACK closes the box
+        press(BTN_A); const uint8_t go = press(BTN_A);                             // box again, then PLAY
+        CHECK(go & BTN_START); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 1); CHECK_EQ(box.phase, 0);
+        game.prev = 0; nes.pad1 = go; game(nes); nes.pad1 = 0; game(nes); CHECK_EQ(game.loaded, 1);   // (and the game loads that file)
+        setup(true, true, true); press(0); press(BTN_DOWN);                         // DELETE: asks first, NO is the default
+        press(BTN_A); press(BTN_DOWN); press(BTN_A); CHECK_EQ(box.phase, (int)filemenu::kConfirm); CHECK_EQ(box.choice, 0);
+        press(BTN_A); CHECK_EQ(box.phase, (int)filemenu::kOptions); CHECK(game.deleted.empty());   // NO: back to the options
+        press(BTN_A); CHECK_EQ(box.phase, (int)filemenu::kConfirm); press(BTN_B); CHECK_EQ(box.phase, (int)filemenu::kOptions); CHECK(game.deleted.empty());   // B too
+        press(BTN_A); press(BTN_LEFT); CHECK_EQ(box.choice, 1); press(BTN_RIGHT); CHECK_EQ(box.choice, 0); press(BTN_LEFT);
+        press(BTN_A);                                                              // YES: the game's own elimination, then its way back to the file select
+        CHECK(hidden); CHECK_EQ(game.deleted.size(), (size_t)1); CHECK_EQ(game.deleted[0], 1); CHECK_EQ(game.ended, 1);
+        CHECK(filemenu::ready(nes)); CHECK_EQ(ramOf(zelda::kIsSaveSlotActive + 1), 0); CHECK(ramOf(zelda::kIsSaveSlotActive) && ramOf(zelda::kIsSaveSlotActive + 2));
+        CHECK_EQ(box.slot, 1); CHECK_EQ(box.phase, 0); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3); CHECK_EQ(ramOf(zelda::kSpriteRam), 0x74);   // the cursor stays on the empty file
+        setup(true, true, true); nes.ram[zelda::kGameSubmode] = 1; box.phase = 1; box.ready = true;      // the game has taken over (loading): the box is gone, nothing is touched
+        CHECK_EQ(press(BTN_A), BTN_A); CHECK_EQ(box.phase, 0); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 0);
+        // START ends the registration wherever the cursor is; elsewhere nothing changes
+        setup(true, true, true); nes.ram[zelda::kGameMode] = zelda::kModeRegister; nes.ram[zelda::kCurSaveSlot] = 1;
+        filemenu::registrationButtons(nes, BTN_A, BTN_A); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 1);
+        filemenu::registrationButtons(nes, BTN_START, BTN_START); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3);
+        nes.ram[zelda::kCurSaveSlot] = 1; nes.ram[zelda::kGameMode] = zelda::kModePlay; filemenu::registrationButtons(nes, BTN_START, BTN_START); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 1);
+        // a game that never gets there does not hang the menu (the waits are bounded)
+        setup(true, true, true); press(0); filemenu::Step deaf = [](Nes&) {}; int guard = 0; filemenu::Step counting = [&](Nes&) { guard++; };
+        box.slot = 1; box.phase = filemenu::kConfirm; box.choice = 1; nes.pad1 = 0; filemenu::step(nes, box, BTN_A, BTN_A, hidden, counting);
+        CHECK(guard > 0 && guard < 2000); CHECK(hidden); (void)deaf;
+        {   // Session: the menu is wired in (on: the box, the cursor parked, START / SELECT kept from the game; off: the old cross + A)
+            auto nes3 = std::make_unique<Nes>(); auto wide3 = std::make_unique<Widescreen>(); auto sh3 = std::make_unique<ShadowSet>(); std::string err3;
+            CHECK(nes3->cart.loadFromMemory(gameRom(), err3)); nes3->reset(); wide3->shadows = sh3.get();
+            CHECK(wide3->init(*nes3, err3)); wide3->enabled = true; sh3->enabled = false;
+            Session sess(*nes3, *wide3, *sh3); sess.quiet = true;
+            for (int f = 0; f < 4; f++) sess.stepFrame(0);                          // (the little game has run its reset code)
+            auto toSelect = [&] { nes3->ram[zelda::kGameMode] = zelda::kModeFileSelect; nes3->ram[zelda::kGameSubmode] = 0; nes3->ram[zelda::kIsUpdatingMode] = 1;
+                                  for (int i = 0; i < 5; i++) { nes3->ram[zelda::kIsSaveSlotActive + i] = 1; }
+                                  nes3->ram[zelda::kIsSaveSlotActive] = 0; wide3->fileBox = Widescreen::FileBox(); };
+            toSelect(); wide3->fileMenu = true;
+            sess.stepFrame(0); CHECK_EQ(wide3->fileBox.slot, 1);                    // the first file that exists
+            sess.stepFrame(BTN_DOWN); CHECK_EQ(wide3->fileBox.slot, 2); CHECK_EQ(nes3->ram[zelda::kCurSaveSlot], 3); CHECK((nes3->pad1 & BTN_SELECT) == 0);   // (the game never gets the cross as a SELECT)
+            sess.stepFrame(0); sess.stepFrame(BTN_START); CHECK_EQ(wide3->fileBox.phase, (int)filemenu::kOptions); CHECK((nes3->pad1 & (BTN_START | BTN_SELECT)) == 0);
+            toSelect(); wide3->fileMenu = false;
+            sess.stepFrame(0); sess.stepFrame(BTN_DOWN); CHECK(nes3->pad1 & BTN_SELECT); CHECK_EQ(wide3->fileBox.phase, 0);     // the old way: the game's own SELECT
+        }
+        // movies: the new file select is recorded from version 3 on; older movies play with the game's own
+        {
+            Movie m = makeMovie(3); CHECK_EQ((int)m.version, (int)Movie::kVersion); CHECK(Movie::kVersion >= 3);
+            std::vector<FrameHash> h; std::string err; bool fm = false;
+            CHECK(play(m, h, err, nullptr, ReplayOptions(), &fm)); CHECK(fm);                              // a new movie: the save-file-first menu (the default)
+            m.settings = {'f', 'i', 'l', 'e', '_', 'm', 'e', 'n', 'u', '=', 'o', 'f', 'f', '\n'};
+            CHECK(play(m, h, err, nullptr, ReplayOptions(), &fm)); CHECK(!fm);                              // the setting is the movie's
+            Movie old = makeMovie(3); old.version = 2; old.settings = {'f', 'i', 'l', 'e', '_', 'm', 'e', 'n', 'u', '=', 'o', 'n', '\n'};
+            CHECK(play(old, h, err, nullptr, ReplayOptions(), &fm)); CHECK(!fm);                           // recorded before it existed: the game's own file select, whatever the file says
+            Movie back; CHECK(Movie::fromBytes(old.toBytes(), back, err)); CHECK_EQ((int)back.version, 2);   // (an old movie stays old)
+            std::vector<uint8_t> raw = m.toBytes(); raw[4] = Movie::kVersion + 1; CHECK(!Movie::fromBytes(raw, back, err));
+        }
+        {   // the compositor: the REGISTER / ELIMINATION lines blanked in the ROM (and restored), the box drawn only while it is up
+            std::vector<uint8_t> img = makeFakeZeldaRom();
+            static const uint8_t sig[41] = {0x22, 0xA6, 0x12, 0x1B, 0x0E, 0x10, 0x12, 0x1C, 0x1D, 0x0E, 0x1B, 0x24, 0x22, 0x18, 0x1E, 0x1B, 0x24, 0x17, 0x0A, 0x16, 0x0E,
+                                            0x22, 0xE6, 0x10, 0x0E, 0x15, 0x12, 0x16, 0x12, 0x17, 0x0A, 0x1D, 0x12, 0x18, 0x17, 0x24, 0x16, 0x18, 0x0D, 0x0E, 0xFF};
+            std::memcpy(&img[16 + 3 * 16384 + 0x1234], sig, sizeof sig);
+            auto n2 = std::make_unique<Nes>(); std::string e; CHECK(n2->cart.loadFromMemory(img, e));
+            auto w_h = std::make_unique<Widescreen>(); Widescreen& w = *w_h; std::string werr;
+            CHECK(w.init(*n2, werr)); w.enabled = true;
+            const std::vector<uint8_t>& prg = n2->cart.prgData();
+            auto at = [&](size_t i) { return prg[3 * 16384 + 0x1234 + i]; };
+            w.fileMenu = true; w.prepareFrame(*n2);
+            CHECK_EQ(at(3), 0x24); CHECK_EQ(at(20), 0x24); CHECK_EQ(at(24), 0x24); CHECK_EQ(at(39), 0x24);       // the letters are spaces ...
+            CHECK(at(0) == 0x22 && at(2) == 0x12 && at(21) == 0x22 && at(23) == 0x10 && at(40) == 0xFF);          // ... the record headers and the end marker stay
+            w.fileMenu = false; w.prepareFrame(*n2);
+            bool same = true; for (size_t i = 0; i < sizeof sig; i++) same = same && at(i) == sig[i];
+            CHECK(same);                                                                                           // off again: the game's own text
+            w.fileMenu = true; w.enabled = false; w.prepareFrame(*n2); CHECK_EQ(at(3), 0x1B);                       // widescreen off: the game's own file select
+            w.enabled = true;
+            n2->ram[zelda::kGameMode] = zelda::kModeFileSelect;
+            for (int a = 0; a < 0x400; a++) n2->cart.ppuWrite((uint16_t)a, 0xFF);           // font tiles $00-$3F: every pixel set (the fixture has no art)
+            Canvas out; int boxes[3] = {0, 0, 0};
+            for (int ph = 0; ph < 3; ph++) {
+                w.fileBox.phase = ph; w.fileBox.choice = ph == 2 ? 1 : 0; w.fileBox.slot = 0;
+                for (int k = 0; k < 3; k++) w.render(*n2, 16.0 / 9.0, out);
+                for (const OverlayImage& im : w.overlay.images) if (im.w == Ppu::W && im.h == Ppu::H && im.heightPerScale == Ppu::H) {
+                    for (uint32_t p : im.pixels) boxes[ph] += (p & 0xFFFFFF) == 0xFCFCFC ? 1 : 0;
+                }
+            }
+            CHECK_EQ(boxes[0], 0); CHECK(boxes[1] > 100); CHECK(boxes[2] > 100); CHECK(boxes[1] != boxes[2]);   // nothing while no box is open; options and question differ
+        }
+    }
+
     stage("settings");
     {
         const std::vector<tuning::Entry>& table = tuning::entries();
@@ -349,7 +508,7 @@ int main() {
             auto w_h = std::make_unique<Widescreen>(); Widescreen& w = *w_h; ShadowSet sh;
             CHECK(w.enabled == def.wide && w.fog == def.fog && w.hudOverlay == def.hud_overlay && w.minimapStyle == def.minimap_style && w.caveBox == def.cave_boxes && w.interiorsBig == def.big_interiors);
             CHECK(w.viewHeight == def.view_height && w.lighting == def.daynight && w.cloudShadow == def.clouds && w.waterReflections == def.water_reflections && w.waterWaves == def.water_waves);
-            CHECK(sh.enabled == def.shadows && w.fadeMode == def.fade_mode && w.extendWorld == def.extend_world && w.nesLimits == def.nes_limits);
+            CHECK(sh.enabled == def.shadows && w.fadeMode == def.fade_mode && w.extendWorld == def.extend_world && w.nesLimits == def.nes_limits && w.fileMenu == def.file_menu);
             CHECK(w.dayClock.dayFrames == def.day_frames && w.dayClock.boltMin == def.lightning_min && w.dayClock.boltSpread == def.lightning_spread && w.clouds.edge == def.cloud_edge && w.clouds.speedScale == def.cloud_speed);
             CHECK(w.clouds.maxDark == 256 * def.cloud_shade / 100 && beyond::fadeFor(0).land == def.fade_land_a && beyond::fadeFor(1).land == def.fade_land_b && beyond::fadeFor(0).sea == def.fade_sea && beyond::gSeamWidth == def.seam_width);
             CHECK(gPadLimits.deadZone == def.pad_dead_zone && gPadLimits.triggerPress == def.trigger_press && gPadLimits.triggerRelease == def.trigger_release && gPadLimits.flickPress == def.flick_press && gPadLimits.flickRelease == def.flick_release);

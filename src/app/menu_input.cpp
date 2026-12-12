@@ -26,11 +26,12 @@ bool cycleBItem(Nes& nes, int dir) {
     return found != was;
 }
 
-uint8_t menuButtons(Nes& nes, uint8_t input, uint8_t pressed) {
+uint8_t menuButtons(Nes& nes, uint8_t input, uint8_t pressed, bool fileSelect) {
     auto& ram = nes.ram;
     if (!ram[zelda::kIsUpdatingMode]) return input;                // (the screen is still being set up)
     const uint8_t mode = ram[zelda::kGameMode];
     if (mode == zelda::kModeFileSelect && ram[zelda::kGameSubmode] == 0) {
+        if (!fileSelect) return input;
         const int cur = ram[zelda::kCurSaveSlot];
         if (pressed & BTN_DOWN) input |= BTN_SELECT;               // the game's own "next" (it skips entries that cannot be chosen)
         else if (pressed & BTN_UP) {

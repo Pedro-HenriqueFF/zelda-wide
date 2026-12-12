@@ -117,6 +117,7 @@ bool replayMovie(Nes& nes, Widescreen& wide, ShadowSet& shadows, const Movie& m,
     {   // the settings of the recording (the command line options below override them, as in main.cpp)
         Tuning t; std::vector<std::string> warnings;
         if (!m.settings.empty()) tuning::parse(std::string(m.settings.begin(), m.settings.end()), t, warnings);
+        if (m.version < 3) t.file_menu = false;              // recorded before the save-file-first file select: it went through the game's own
         const bool wideOk = wide.enabled;                    // (a compositor that could not start stays off whatever the file says)
         Session::applyTuning(wide, shadows, t, true);
         if (!wideOk) wide.enabled = false;

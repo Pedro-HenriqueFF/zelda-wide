@@ -13,6 +13,6 @@ bool cycleBItem(Nes& nes, int dir = 1);
 // File select (submode 0 = the menu) and the CONTINUE / SAVE / RETRY question (the selection is not made yet): DOWN moves the
 // cursor to the next entry, UP to the previous one, A chooses (the game sees START). `pressed` = the buttons that went down this
 // frame. Returns the buttons the game should see. Elimination and name registration are left as the game has them.
-uint8_t menuButtons(Nes& nes, uint8_t input, uint8_t pressed);
+uint8_t menuButtons(Nes& nes, uint8_t input, uint8_t pressed, bool fileSelect = true);   // fileSelect = false: the file select is left alone (the save-file-first menu, app/file_menu.h, drives it)
 
 }  // namespace menuinput

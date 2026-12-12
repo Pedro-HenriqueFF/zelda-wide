@@ -91,6 +91,7 @@ void Widescreen::renderCore(Nes& nes, double windowAspect, Canvas& out) {
     // until the cave's picture is there, and then the box and the cave appear together. On the way out the box goes
     // when the cave fades away, and the overworld is simply back (the picture the game redraws takes over as soon as it
     // is on screen).
+    if (enabled && view.mode == kModeFileSelect) buildFileBoxOverlay(nes);       // (the save-file-first menu's box)
     Kind kind = view.kind;
     lastKind = kind;
     // Lost Woods / Lost Hills. The moment Link touches the border and the screen changes into or out of a maze the picture freezes under growing mist; after

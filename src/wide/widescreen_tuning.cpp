@@ -15,5 +15,5 @@ void Widescreen::applyTuning(const Tuning& t, bool switches) {
     enabled = t.wide; fog = t.fog; hudOverlay = t.hud_overlay; minimapStyle = t.minimap_style; caveBox = t.cave_boxes;
     interiorsBig = t.big_interiors; viewHeight = std::clamp(t.view_height, MIN_VIEW_HEIGHT, MAX_VIEW_HEIGHT); lighting = t.daynight;
     cloudShadow = t.clouds; waterReflections = t.water_reflections; waterWaves = t.water_waves; fadeMode = t.fade_mode;
-    extendWorld = t.extend_world; nesLimits = t.nes_limits;
+    extendWorld = t.extend_world; nesLimits = t.nes_limits; fileMenu = t.file_menu;
 }

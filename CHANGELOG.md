@@ -2,6 +2,10 @@
 
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [docs/FEATURES.md](docs/FEATURES.md).
 
+## 135
+- File select, save file first: up / down move over the three files, A chooses. A file that exists opens a box (PLAY, DELETE, BACK; DELETE asks "YES / NO", NO first); an empty file opens the game's name registration with that file ready, and Start finishes it. The REGISTER and ELIMINATION lines are hidden. Playing, registering and deleting all run the game's own code, so the saves are written by the game. `file_menu = off` in the settings file restores the original menu.
+- Movies recorded before this version replay with the original file select (movie format version 3 marks the new one).
+
 ## 134
 - Screen changes cost less: the hidden frames the game runs while the screen changes (and the neighbour screens' frames) no longer step through the game's two waits on the status register one instruction at a time. The result is identical, but the frame that crosses a border now takes much less time (it used to run over its 16.6 ms slot and show as a small hitch).
 - Settings file: `<rom>.settings.txt` holds the start-up switches and 48 numbers (day length, night and dungeon brightness, Link's sight, clouds, maze mist, water reflections, the fade and seam beyond the map, the geography map's colours, controller dead zones, rumble, swapped A/B). It is read when the program starts and again every time you save it; `Delete` writes a template with every setting.

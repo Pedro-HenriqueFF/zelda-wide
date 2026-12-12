@@ -27,6 +27,7 @@
     X("", Bool, pad_effects, true, 0, 1, "controller rumble and light (read when the program starts)") \
     X("", Bool, fullscreen, true, 0, 1, "start in fullscreen (read when the program starts)") \
     X("", Bool, vsync, false, 0, 1, "show each frame on the display's refresh (read when the program starts; a high-refresh monitor may look smoother)") \
+    X("", Bool, file_menu, true, 0, 1, "file select: pick a save file first, then play, register a name or delete (read when the program starts)") \
     X("Light and day", Int, day_frames, 36000, 600, 20000000, "frames in one whole day (36000 = 10 minutes)") \
     X("", Float, night_floor, 0.17, 0.0, 1.0, "brightness of the overworld at the darkest night") \
     X("", Float, dungeon_lit, 0.55, 0.0, 1.0, "brightness of a lit dungeon room") \

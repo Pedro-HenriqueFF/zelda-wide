@@ -261,6 +261,11 @@ public:
     // this frame. Left/right pick, A confirms (NO closes the box), B closes it too. Returns true when YES was confirmed (the front-end then fades and saves).
     bool saveConfirmInput(const Nes& nes, uint8_t pressed);
     bool saveConfirm = false, saveConfirmYes = false;   // the box is open; YES is the highlighted answer (NO is the default)
+    // File select, save file first (setting file_menu; the logic is app/file_menu.h): the compositor hides the game's REGISTER / ELIMINATION lines and
+    // draws the box. phase 0 none, 1 options (choice 0 PLAY, 1 DELETE, 2 BACK), 2 the delete question (choice 0 NO, 1 YES); slot = the file under the cursor.
+    struct FileBox { int phase = 0, choice = 0, slot = 0; bool ready = false; } fileBox;
+    bool fileMenu = true;
+    bool fileMenuOn() const { return enabled && fileMenu; }
     void requestSave(Nes& nes);              // starts the game's own save (mode $0D) from gameplay; false-safe in other modes
 
     struct ObjSnap { uint8_t st[20], x[20], y[20], type[20]; };   // object slots 0-19 (state, X, Y, type)
@@ -349,6 +354,9 @@ private:
     // Object slots 0-19 as the last two planSpriteFixes calls saw them: [0] now, [1] one frame earlier = the frame the game's picture
     // belongs to (see 'How a frame works'): a splash or beam that ended this frame is still in the picture.
     ObjSnap objSnap[2] = {};
+    long fileLinesOff = -2; bool fileLinesHidden = false;   // PRG offset of the file select's REGISTER / ELIMINATION text (see patchFileSelectLines)
+    void patchFileSelectLines(Nes& nes);
+    void buildFileBoxOverlay(Nes& nes);
     long heartsPatchOff = -2; bool heartsPatched = false;   // PRG offset of the file-select hearts code (see patchSaveSlotHearts)
     void patchSaveSlotHearts(Nes& nes);
     int spawnRoom = -1, spawnSlot = 0, spawnLevel = 0;  // overworld room a dungeon was entered from, when the game was saved inside it (-1 = none)

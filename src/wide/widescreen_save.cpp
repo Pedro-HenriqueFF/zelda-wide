@@ -9,6 +9,7 @@ void Widescreen::prepareFrame(Nes& nes) {
     nes.ppu.smoothV = enabled && smoothScroll && nes.ram[kCurLevel] != 0;    // dungeon rooms scroll up/down as smoothly as sideways
     maskCandleAtBorder(nes);
     patchSaveSlotHearts(nes);
+    patchFileSelectLines(nes);
     stairsPrepare(nes);
     // Loading the slot that was saved inside a dungeon: start in the dungeon (its first room), as if entering it from the
     // overworld room it was entered from.
@@ -67,6 +68,25 @@ void Widescreen::patchSaveSlotHearts(Nes& nes) {
     nes.cart.patchPrg((size_t)heartsPatchOff + 1, enabled ? 0xFF : 0xF0);
     for (int i = 4; i < 8; i++) nes.cart.patchPrg((size_t)heartsPatchOff + i, enabled ? 0xEA : 0x4A);
     heartsPatched = enabled;
+}
+
+void Widescreen::patchFileSelectLines(Nes& nes) {
+    // The file select's two last lines, "REGISTER YOUR NAME" and "ELIMINATION MODE" (Mode1TileTransferBuf, Z_06.asm 655: record $22A6 length 18, record
+    // $22E6 length 16, end $FF), become spaces while the save-file-first menu is on: the menu offers both through the files.
+    static const uint8_t sig[41] = {0x22, 0xA6, 0x12, 0x1B, 0x0E, 0x10, 0x12, 0x1C, 0x1D, 0x0E, 0x1B, 0x24, 0x22, 0x18, 0x1E, 0x1B, 0x24, 0x17, 0x0A, 0x16, 0x0E,
+                                    0x22, 0xE6, 0x10, 0x0E, 0x15, 0x12, 0x16, 0x12, 0x17, 0x0A, 0x1D, 0x12, 0x18, 0x17, 0x24, 0x16, 0x18, 0x0D, 0x0E, 0xFF};
+    if (fileLinesOff == -2) {
+        const std::vector<uint8_t>& prg = nes.cart.prgData();
+        auto it = std::search(prg.begin(), prg.end(), sig, sig + sizeof sig);
+        fileLinesOff = it == prg.end() ? -1 : it - prg.begin();
+    }
+    const bool hide = fileMenuOn();
+    if (fileLinesOff < 0 || hide == fileLinesHidden) return;
+    for (size_t i = 0; i + 1 < sizeof sig; i++) {
+        if (i < 3 || (i >= 21 && i < 24)) continue;                          // (the record headers stay)
+        nes.cart.patchPrg((size_t)fileLinesOff + i, hide ? 0x24 : sig[i]);
+    }
+    fileLinesHidden = hide;
 }
 
 void Widescreen::syncFogSlot(Nes& nes, int slot) {

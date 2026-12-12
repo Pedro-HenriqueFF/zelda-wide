@@ -2,11 +2,11 @@
 #include "wide/widescreen_internal.h"
 
 namespace {
-// Draws `text` with the game's own font: the tiles in the PPU's background pattern table (A-Z = $0A-$23, space $24, dash $62).
+// Draws `text` with the game's own font: the tiles in the PPU's background pattern table (0-9 = $00-$09, A-Z = $0A-$23, space $24, dash $62).
 void drawText(OverlayImage& img, Nes& nes, int x0, int y0, const char* text) {
     const uint16_t base = (nes.ppu.ctrl & 0x10) ? 0x1000 : 0;
     for (const char* p = text; *p; p++, x0 += 8) {
-        const int tile = *p >= 'A' && *p <= 'Z' ? 0x0A + (*p - 'A') : *p == '-' ? 0x62 : 0x24;
+        const int tile = *p >= 'A' && *p <= 'Z' ? 0x0A + (*p - 'A') : *p >= '0' && *p <= '9' ? *p - '0' : *p == '-' ? 0x62 : 0x24;
         if (tile == 0x24) continue;
         for (int y = 0; y < 8; y++) {
             const uint8_t lo = nes.cart.ppuRead((uint16_t)(base + tile * 16 + y)), hi = nes.cart.ppuRead((uint16_t)(base + tile * 16 + y + 8));
@@ -264,6 +264,39 @@ void Widescreen::buildMenuOverlay(Nes& nes) {
         box.heightPerScale = 244;
         overlay.images.push_back(std::move(box));
     }
+}
+
+void Widescreen::buildFileBoxOverlay(Nes& nes) {
+    // The file select, save file first: the options of the chosen file are drawn over the two lines the game had for REGISTER and ELIMINATION
+    // (inside the frame, below the three files), on a transparent picture the size of the game's own, scaled like it (240 rows to the window height).
+    if (fileBox.phase == 0) return;
+    constexpr int kTop = 156, kBottom = 198, kLeft = 40, kRight = 216;           // the black patch under the text (the game's frame stays: x 32..223, y 72..199)
+    OverlayImage img; img.w = Ppu::W; img.h = Ppu::H;
+    img.pixels.assign((size_t)img.w * img.h, 0x00000000);
+    for (int y = kTop; y < kBottom; y++) for (int x = kLeft; x < kRight; x++) img.pixels[(size_t)y * img.w + x] = 0xFF000000;
+    std::string name;                                                         // the file's name: the game's letters ($0A = A), digits, dash
+    for (int i = 0; i < 8; i++) {
+        const uint8_t c = nes.ram[kNames + fileBox.slot * 8 + i];
+        name += c < 10 ? (char)('0' + c) : c < 36 ? (char)('A' + c - 10) : c == 0x62 ? '-' : ' ';
+    }
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    if (name.empty()) name = "FILE";
+    auto bits = [&](const uint8_t* rows, int x0, int y0) { for (int y = 0; y < 8; y++) for (int b = 0; b < 8; b++) if (rows[y] >> (7 - b) & 1) img.pixels[(size_t)(y0 + y) * img.w + x0 + b] = 0xFFFCFCFC; };
+    static const uint8_t arrow[8] = {0x00, 0x20, 0x30, 0x38, 0x30, 0x20, 0x00, 0x00}, qmark[8] = {0x3C, 0x66, 0x06, 0x0C, 0x18, 0x00, 0x18, 0x00};   // ('?' is not in the game's letters)
+    if (fileBox.phase == 1) {
+        static const char* options[3] = {"PLAY", "DELETE", "BACK"};
+        for (int i = 0; i < 3; i++) drawText(img, nes, 64, 162 + 14 * i, options[i]);
+        bits(arrow, 52, 162 + 14 * std::clamp(fileBox.choice, 0, 2));
+    } else {
+        const std::string q = "DELETE " + name;
+        const int x0 = (img.w - ((int)q.size() + 1) * 8) / 2;
+        drawText(img, nes, x0, 164, q.c_str());
+        bits(qmark, x0 + (int)q.size() * 8, 164);
+        drawText(img, nes, 96, 184, "YES"); drawText(img, nes, 144, 184, "NO");
+        bits(arrow, fileBox.choice == 1 ? 84 : 132, 184);                      // (NO is the default)
+    }
+    img.heightPerScale = Ppu::H;
+    overlay.images.push_back(std::move(img));
 }
 
 void Widescreen::buildGameOverOverlay(Nes& nes) {

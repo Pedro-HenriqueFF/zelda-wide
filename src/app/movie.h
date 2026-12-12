@@ -9,7 +9,8 @@
 
 struct Movie {
     static constexpr uint32_t kMagic = 0x314D575A;            // "ZWM1"
-    static constexpr uint8_t kVersion = 2;                  // 2: adds the settings text (version 1 files are still read)
+    static constexpr uint8_t kVersion = 3;                  // 2: adds the settings text; 3: recorded with the save-file-first file select (older files are still read; replay.cpp plays them with the game's own file select)
+    uint8_t version = kVersion;                               // of the file it was read from (a new recording has the current one)
     enum Flag : uint8_t { kNoWide = 1, kNoFog = 2 };          // the command line options of the recorded run
     enum EventKind : uint8_t { kEvCommand = 1, kEvAspect = 2, kEvWindow = 3 };   // command: before the frame runs (value = Session::Command); aspect: from this frame's picture on (value = 1000 x width / height); window: the window's height in pixels (only used to draw the overlay in picture dumps; it does not change any hash)
     struct Event { uint32_t frame = 0; uint8_t kind = 0; int32_t value = 0; };

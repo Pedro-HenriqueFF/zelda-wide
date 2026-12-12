@@ -1,6 +1,7 @@
 // See session.h.
 #include "app/session.h"
 #include "app/menu_input.h"
+#include "app/file_menu.h"
 #include "app/gamepad.h"
 #include "app/pad_feedback.h"
 #include "util/perf.h"
@@ -94,7 +95,13 @@ void Session::stepFrame(uint8_t rawInput) {
         if (wide.saveConfirm || saveFade > 0) input = 0;
     } else {
         wide.saveConfirm = false;
-        input = menuinput::menuButtons(nes, input, pressed);
+        if (wide.fileMenuOn()) {                              // the file select, save file first (it may run the game's registration / deletion in frames nobody sees)
+            bool hidden = false;
+            input = filemenu::step(nes, wide.fileBox, input, pressed, hidden);
+            input = filemenu::registrationButtons(nes, input, pressed);
+            if (hidden) wide.resetLag();
+        } else wide.fileBox = Widescreen::FileBox();
+        input = menuinput::menuButtons(nes, input, pressed, !wide.fileMenuOn());
     }
     const auto pEmu = perf::now();
     if (saveFade > 0 && saveFade < kFadeFrames) {

@@ -109,6 +109,12 @@ original picture.
 ### Menus
 The inventory appears whole; SELECT in it asks "SAVE AND QUIT?".
 
+The file select picks a save file first (setting `file_menu`, on by default; movies before version 3 replay without it). Up / down or SELECT move the
+cursor over the three files only, A or START chooses. A file that exists opens a box in the place of the game's REGISTER and ELIMINATION lines (which are
+hidden): PLAY, DELETE, BACK; DELETE asks "DELETE <name>? YES / NO" with NO preselected, B goes back. An empty file starts the game's name registration with
+that file's line ready; START finishes the registration wherever the cursor is. Playing presses START on the file; registering and deleting run the
+game's own modes (registration, elimination and the way back to the file select) in frames the player does not see, so only the game writes the saves.
+
 The inventory (Start) appears whole (the unused black rows above its title hold the hint "SELECT - SAVE AND QUIT" in the game's own font). SELECT asks for confirmation first: a small box in the middle of the window ("ARE YOU SURE YOU WANT TO SAVE AND QUIT?" with YES and NO, NO highlighted) opens over the inventory; left and right pick (YES on the left, NO on the right), A confirms (YES fades to black and saves as usual, NO closes the box), B closes it too, and the game sees no buttons while it is up. `F10` still saves at once inside a framed box on top
 of the dimmed game picture (the overworld view, a cave or a dungeon), without the slide-down/slide-up animation. The
 picture underneath doesn't change size when the menu opens. The box is drawn at the window's own resolution with the
@@ -299,7 +305,7 @@ edit it while playing. `Delete` writes a template with every key, its default an
 `settings_current.txt`). A line you remove goes back to its default; an unknown key, an unreadable value or one outside its range is named on the console
 (with the line number) and skipped or clamped. The F-keys still change the switches while playing; the file only sets them at start and when it changes. A
 key listed in the template always does something. Groups: start-up switches (widescreen, fog, HUD overlay, minimap style, cave boxes, big interiors, view
-height, day/night, clouds, water, shadows, fade mode, extension, NES limits, pad effects, fullscreen and vsync at launch); light and day (day length, night /
+height, day/night, clouds, water, shadows, fade mode, extension, NES limits, pad effects, fullscreen, vsync and the file menu at launch); light and day (day length, night /
 dungeon / cave brightness, Link's sight, lightning pace); clouds (edge, speed, shade); mazes (brightness kept, haze); the world beyond the map (fade
 reach, seam width); the geography map (13 colours, peek dimming); controller (swapped A/B, dead zones, trigger and flick levels, zoom repeat, touchpad hold,
 rumble); water (reflection strength and length). Not in the file: fog depths, shadow-game internals. Command line options and a compositor that could not

@@ -37,7 +37,7 @@ std::vector<uint8_t> Movie::toBytes() const {
     size_t nEvents = 0;
     for (const Event& e : events) nEvents += e.frame < frames();                      // (an event after the last frame, a key pressed as the program closed, changes nothing)
     b.reserve(kHeader + save.size() + fog.size() + beyond.size() + settings.size() + buttons.size() + nEvents * kEventSize);
-    put32(b, kMagic); b.push_back(kVersion); b.push_back(flags);
+    put32(b, kMagic); b.push_back(version); b.push_back(flags);
     b.push_back((uint8_t)spinThreads); b.push_back((uint8_t)(spinThreads >> 8));
     put32(b, (uint32_t)romHash); put32(b, (uint32_t)(romHash >> 32));
     put32(b, (uint32_t)save.size()); put32(b, (uint32_t)fog.size()); put32(b, (uint32_t)beyond.size());
@@ -54,10 +54,11 @@ bool Movie::fromBytes(const std::vector<uint8_t>& bytes, Movie& out, std::string
     if (bytes.size() < kHeaderV1) return fail("not a movie file (too short)");
     const uint8_t* p = bytes.data();
     if (get32(p) != kMagic) return fail("not a movie file (wrong magic)");
-    if (p[4] != 1 && p[4] != kVersion) return fail("unsupported movie version");
+    if (p[4] < 1 || p[4] > kVersion) return fail("unsupported movie version");
     const size_t header = p[4] == 1 ? kHeaderV1 : kHeader;
     if (bytes.size() < header) return fail("not a movie file (too short)");
     Movie m;
+    m.version = p[4];
     m.flags = p[5]; m.spinThreads = (uint16_t)(p[6] | p[7] << 8);
     m.romHash = (uint64_t)get32(p + 8) | (uint64_t)get32(p + 12) << 32;
     const uint32_t nSave = get32(p + 16), nFog = get32(p + 20), nBeyond = get32(p + 24), nFrames = get32(p + 28), nEvents = get32(p + 32);

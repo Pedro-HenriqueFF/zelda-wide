@@ -44,9 +44,9 @@ constexpr uint8_t kModeSave = 0x0D;     // game mode: save (sub 0..2; sub 2 = do
 constexpr uint8_t kForestMazeRoom = 0x61, kForestMazeExit = 0x60, kMountainMazeRoom = 0x1B, kMountainMazeExit = 0x0B;
 inline bool isMazeRoom(int room) { return room == kForestMazeRoom || room == kMountainMazeRoom; }
 // Game modes (GameMode; verified-facts.md, "Game modes"): 0 title, 1 file select, 2 load level, 3 unfurl (curtain), 4 enter room, 5 play, 6 leave room, 7 scroll to the next screen,
-// 8 continue/save/retry, 9 cellar, $A leave cave/cellar, $B cave, $C shortcut, $D save, $10 stairs, $11 death, $12 end level.
+// 8 continue/save/retry, 9 cellar, $A leave cave/cellar, $B cave, $C shortcut, $D save, $E register, $F elimination, $10 stairs, $11 death, $12 end level.
 constexpr uint8_t kModeTitle = 0, kModeFileSelect = 1, kModeLoad = 2, kModeUnfurl = 3, kModeEnter = 4, kModePlay = 5, kModeLeave = 6, kModeScroll = 7, kModeContinue = 8, kModeCellar = 9,
-                  kModeLeaveCave = 0x0A, kModeCave = 0x0B, kModeShortcut = 0x0C, kModeStairs = 0x10, kModeDeath = 0x11, kModeEndLevel = 0x12;
+                  kModeLeaveCave = 0x0A, kModeCave = 0x0B, kModeShortcut = 0x0C, kModeRegister = 0x0E, kModeElimination = 0x0F, kModeStairs = 0x10, kModeDeath = 0x11, kModeEndLevel = 0x12;
 constexpr int kOamEntries = 64, kFirstObjectOam = 24;       // the PPU's 64 sprites; objects (monsters, items, weapons) use entries 24-63 (SpriteOffsets, Z_01.asm 5007)
 constexpr double kLinkWalkSpeed = 1.5;                     // Link's pixels per frame: quarter speed $60 (InitLinkSpeed, Z_05.asm 7123; $30 on the mountain stairs)
 constexpr uint16_t kSpriteRam = 0x200;                     // the game's OAM buffer (Sprites := $200, Variables.inc 82; DMA'd to the PPU in the next NMI)
