@@ -5,7 +5,7 @@
 A from-scratch NES emulator (6502, MMC1, PPU) with an SDL2 front-end, built to play *The Legend of Zelda* with a **widescreen overworld**,
 **fog of war** and a lot of extra polish, because owning the renderer makes it possible. The game itself runs unmodified underneath.
 
-![Zelda Wide](docs/images/screenshot.bmp)
+![Zelda Wide](docs/images/screenshot.png)
 
 > **You must supply your own ROM.** No game data is included or needed to build. Target ROM: `Legend of Zelda, The (U) (PRG0) [!].nes`.
 > This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
@@ -65,7 +65,7 @@ Game controllers work too, a PS5 DualSense included (USB or Bluetooth; DualShock
 
 A DualSense also **rumbles when Link is hurt** and its **light follows his hearts** (green, yellow, red; calm blue outside the game); `--no-pad-effects` turns both off. Over Bluetooth this needs SDL's extended reports, which the game switches on at start: other programs that read the pad the old way may then see odd buttons until you switch the pad off and on again (USB is unaffected; `--no-pad-effects` leaves the pad alone). The console line printed when the pad opens says whether it is wired and whether rumble and light are available. A pad that disconnects and reconnects is picked up again; the console prints the name of the pad in use.
 
-On the **file select** you pick a save file first: up / down (or Select) move over the three files, A (or Start) chooses. A file that exists opens a small box with PLAY, DELETE and BACK (DELETE asks again; NO is preselected); an empty file goes straight to the name registration with that file ready, and Start finishes it. The game's own REGISTER and ELIMINATION lines are hidden (`file_menu = off` in the settings file brings the original menu back). On the **CONTINUE / SAVE / RETRY** screen up / down move the cursor and A chooses (Select / Start still work). With the inventory open, Select asks SAVE AND QUIT.
+On the **file select** you pick a save file first: the three files sit in outlined boxes spread evenly over the frame, and the box under the heart cursor takes the heart's colour. Up / down (or Select) move the cursor, A (or Start) chooses. A file that exists moves to the top alone with PLAY, DELETE and BACK in boxes under it (DELETE asks again with YES / NO; NO is preselected); an empty file goes straight to the name registration, a centred screen with only that new file shown bigger, and Start finishes it. The game's own REGISTER and ELIMINATION lines are hidden (`file_menu = off` in the settings file brings the original menu back). On the **CONTINUE / SAVE / RETRY** screen up / down move the cursor and A chooses (Select / Start still work). With the inventory open, Select asks SAVE AND QUIT.
 
 | Key | Function |
 |-----|----------|

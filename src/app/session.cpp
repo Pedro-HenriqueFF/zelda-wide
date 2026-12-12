@@ -97,8 +97,7 @@ void Session::stepFrame(uint8_t rawInput) {
         wide.saveConfirm = false;
         if (wide.fileMenuOn()) {                              // the file select, save file first (it may run the game's registration / deletion in frames nobody sees)
             bool hidden = false;
-            input = filemenu::step(nes, wide.fileBox, input, pressed, hidden);
-            input = filemenu::registrationButtons(nes, input, pressed);
+            input = filemenu::buttons(nes, wide.fileBox, input, pressed, hidden);
             if (hidden) wide.resetLag();
         } else wide.fileBox = Widescreen::FileBox();
         input = menuinput::menuButtons(nes, input, pressed, !wide.fileMenuOn());

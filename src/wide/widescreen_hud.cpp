@@ -266,36 +266,95 @@ void Widescreen::buildMenuOverlay(Nes& nes) {
     }
 }
 
+namespace {
+constexpr uint32_t kWhite = 0xFFFCFCFC, kBlack = 0xFF000000, kHeartColor = 0xFFB71E7B;           // (the heart: NES colour $15, the game's own cursor)
+void fillRect(OverlayImage& img, int x0, int y0, int x1, int y1, uint32_t c) {                 // [x0, x1) x [y0, y1)
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) img.pixels[(size_t)y * img.w + x] = c;
+}
+void outlineRect(OverlayImage& img, int x0, int y0, int x1, int y1, uint32_t c) {               // a line of one picture pixel
+    for (int x = x0; x < x1; x++) img.pixels[(size_t)y0 * img.w + x] = img.pixels[(size_t)(y1 - 1) * img.w + x] = c;
+    for (int y = y0; y < y1; y++) img.pixels[(size_t)y * img.w + x0] = img.pixels[(size_t)y * img.w + x1 - 1] = c;
+}
+// The game's own pixels (sprites included), moved and blown up k times.
+void copyFromPicture(OverlayImage& img, const uint32_t* fb, int sx, int sy, int w, int h, int dx, int dy, int k = 1) {
+    for (int y = 0; y < h * k; y++) for (int x = 0; x < w * k; x++) img.pixels[(size_t)(dy + y) * img.w + dx + x] = 0xFF000000 | fb[(sy + y / k) * Ppu::W + sx + x / k];
+}
+void drawBits(OverlayImage& img, const uint8_t* rows, int x0, int y0, uint32_t c, int k = 1) {
+    for (int y = 0; y < 8 * k; y++) for (int b = 0; b < 8 * k; b++) if (rows[y / k] >> (7 - b / k) & 1) img.pixels[(size_t)(y0 + y) * img.w + x0 + b] = c;
+}
+const uint8_t kHeartBits[8] = {0x6C, 0xFE, 0xFE, 0xFE, 0xFE, 0x7C, 0x38, 0x10};                     // the game's heart cursor, 7 x 8 (read off a screenshot)
+const uint8_t kQuestion[8] = {0x3C, 0x66, 0x06, 0x0C, 0x18, 0x00, 0x18, 0x00};                      // ('?' is not in the game's letters)
+
+// Geometry in the game's own 256x240 picture (read off screenshots of the real screens). File select: the blue frame's lines are x 27-28 / 227-228 and
+// y 67-68 / 203-204, so the inside is x 29..226, y 69..202; file i has its Link, name, deaths and hearts in x 48..207, y 87+24i .. 105+24i; the game's
+// cursor heart is at x 40..46. Registration (Z_02.asm ModeEandFSlotCursorYs $2F + 24i): the title line y 22..32, a file x 78..185 / y 46+24i .. 65+24i,
+// the REGISTER / END row and the letter board together y 116..199.
+constexpr int kInX0 = 29, kInX1 = 227, kInY0 = 69, kInY1 = 203, kMargin = 8, kMaskY0 = 72;   // (the NAME / LIFE text of the frame's top line reaches y 71)                       // (the same margin on all four sides: boxes, and the gaps between them)
+constexpr int kListX = 48, kListY = 87, kListW = 160, kListH = 19, kListPitch = 24;
+constexpr int kBoxH = 34, kBoxX0 = kInX0 + kMargin, kBoxX1 = kInX1 - kMargin, kBoxPitch = kBoxH + kMargin;
+constexpr int kOptW = 80, kOptH = 20, kOptGap = 6, kOptY = 123;                                    // the options under the chosen file: stacked, all the same width
+constexpr int kRegTitleX = 24, kRegTitleY = 22, kRegTitleW = 208, kRegTitleH = 11, kRegFileX = 78, kRegFileY = 46, kRegFileW = 108, kRegFileH = 20, kRegBlowUp = 2;
+constexpr int kRegBoardY = 116, kRegBoardH = 84, kRegBoardX = 32, kRegBoardW = 192;
+constexpr int kRegTop = 40, kRegGap1 = 12, kRegGap2 = 12;                                          // where the three pieces go: centred on the picture
+}  // namespace
+
 void Widescreen::buildFileBoxOverlay(Nes& nes) {
-    // The file select, save file first: the options of the chosen file are drawn over the two lines the game had for REGISTER and ELIMINATION
-    // (inside the frame, below the three files), on a transparent picture the size of the game's own, scaled like it (240 rows to the window height).
-    if (fileBox.phase == 0) return;
-    constexpr int kTop = 156, kBottom = 198, kLeft = 40, kRight = 216;           // the black patch under the text (the game's frame stays: x 32..223, y 72..199)
+    // The save-file-first menu is drawn over the game's picture, made of the game's own pixels: the file select (the three files in outlined boxes spread
+    // over the frame; once a file is chosen only that file on top with its options under it) and the name registration (only the new file, bigger, the
+    // whole screen centred). Frames in between (the game building those screens) are covered in black so no half-built screen shows.
+    // A transparent picture the size of the game's own, scaled like it: fractional (sharpScale), because the game's picture is.
+    const uint8_t mode = nes.ram[kGameMode];
+    const bool select = mode == kModeFileSelect && fileBox.ready;
+    const bool registering = mode == kModeRegister && nes.ram[kIsUpdatingMode] && fileBox.regSlot >= 0 && fileBox.regSlot < 3;
+    const bool cover = !select && !registering && (mode == kModeFileSelect || mode == kModeRegister || mode == kModeElimination ||
+                                                   (mode == kModeTitle && nes.ram[kGameSubmode] == 1));
+    if (!select && !registering && !cover) return;
+    const uint32_t* fb = nes.ppu.fbColor;
     OverlayImage img; img.w = Ppu::W; img.h = Ppu::H;
     img.pixels.assign((size_t)img.w * img.h, 0x00000000);
-    for (int y = kTop; y < kBottom; y++) for (int x = kLeft; x < kRight; x++) img.pixels[(size_t)y * img.w + x] = 0xFF000000;
-    std::string name;                                                         // the file's name: the game's letters ($0A = A), digits, dash
-    for (int i = 0; i < 8; i++) {
-        const uint8_t c = nes.ram[kNames + fileBox.slot * 8 + i];
-        name += c < 10 ? (char)('0' + c) : c < 36 ? (char)('A' + c - 10) : c == 0x62 ? '-' : ' ';
-    }
-    while (!name.empty() && name.back() == ' ') name.pop_back();
-    if (name.empty()) name = "FILE";
-    auto bits = [&](const uint8_t* rows, int x0, int y0) { for (int y = 0; y < 8; y++) for (int b = 0; b < 8; b++) if (rows[y] >> (7 - b) & 1) img.pixels[(size_t)(y0 + y) * img.w + x0 + b] = 0xFFFCFCFC; };
-    static const uint8_t arrow[8] = {0x00, 0x20, 0x30, 0x38, 0x30, 0x20, 0x00, 0x00}, qmark[8] = {0x3C, 0x66, 0x06, 0x0C, 0x18, 0x00, 0x18, 0x00};   // ('?' is not in the game's letters)
-    if (fileBox.phase == 1) {
-        static const char* options[3] = {"PLAY", "DELETE", "BACK"};
-        for (int i = 0; i < 3; i++) drawText(img, nes, 64, 162 + 14 * i, options[i]);
-        bits(arrow, 52, 162 + 14 * std::clamp(fileBox.choice, 0, 2));
+    img.heightPerScale = Ppu::H; img.sharpScale = true;
+    if (cover) {
+        fillRect(img, 0, 0, img.w, img.h, kBlack);
+    } else if (registering) {
+        fillRect(img, 0, 0, img.w, img.h, kBlack);                                              // nothing of the game's own screen stays
+        const int titleY = kRegTop, fileY = titleY + kRegTitleH + kRegGap1, boardY = fileY + kRegFileH * kRegBlowUp + kRegGap2;
+        const int groupW = 8 * kRegBlowUp + 6 + kRegFileW * kRegBlowUp, heartX = (img.w - groupW) / 2, fileX = heartX + 8 * kRegBlowUp + 6;
+        copyFromPicture(img, fb, kRegTitleX, kRegTitleY, kRegTitleW, kRegTitleH, kRegTitleX, titleY);
+        copyFromPicture(img, fb, kRegFileX, kRegFileY + kListPitch * fileBox.regSlot, kRegFileW, kRegFileH, fileX, fileY, kRegBlowUp);
+        copyFromPicture(img, fb, kRegBoardX, kRegBoardY, kRegBoardW, kRegBoardH, kRegBoardX, boardY);
+        if (nes.ram[kCurSaveSlot] < 3) drawBits(img, kHeartBits, heartX, fileY + 6 * kRegBlowUp, kHeartColor, kRegBlowUp);   // (on END the game's own heart is in the board's piece)
     } else {
-        const std::string q = "DELETE " + name;
-        const int x0 = (img.w - ((int)q.size() + 1) * 8) / 2;
-        drawText(img, nes, x0, 164, q.c_str());
-        bits(qmark, x0 + (int)q.size() * 8, 164);
-        drawText(img, nes, 96, 184, "YES"); drawText(img, nes, 144, 184, "NO");
-        bits(arrow, fileBox.choice == 1 ? 84 : 132, 184);                      // (NO is the default)
+        fillRect(img, kInX0, kMaskY0, kInX1, kInY1, kBlack);                                    // (the REGISTER / ELIMINATION lines and the game's cursor go with it)
+        const int slot = std::clamp(fileBox.slot, 0, 2);
+        auto file = [&](int i, int boxY, bool chosen) {                                         // the chosen box has the heart's colour; the heart sits inside it
+            outlineRect(img, kBoxX0, boxY, kBoxX1, boxY + kBoxH, chosen ? kHeartColor : kWhite);
+            copyFromPicture(img, fb, kListX, kListY + kListPitch * i, kListW, kListH, kBoxX0 + 16, boxY + (kBoxH - kListH) / 2);
+        };
+        auto button = [&](int x, int y, int w, const char* text, bool chosen) {                 // same size boxes; the heart's room on the left is also kept on the right
+            outlineRect(img, x, y, x + w, y + kOptH, chosen ? kHeartColor : kWhite);
+            if (chosen) drawBits(img, kHeartBits, x + 4, y + (kOptH - 8) / 2, kHeartColor);
+            drawText(img, nes, x + 16 + (w - 32 - 8 * (int)std::strlen(text)) / 2, y + (kOptH - 8) / 2, text);
+        };
+        if (fileBox.phase == 0) {
+            for (int i = 0; i < 3; i++) {
+                const int y = kInY0 + kMargin + kBoxPitch * i;
+                file(i, y, i == slot);
+                if (i == slot) drawBits(img, kHeartBits, kBoxX0 + 4, y + (kBoxH - 8) / 2, kHeartColor);
+            }
+        } else if (fileBox.phase == 1) {
+            file(slot, kInY0 + kMargin, true);
+            static const char* options[3] = {"PLAY", "DELETE", "BACK"};
+            for (int i = 0; i < 3; i++) button((img.w - kOptW) / 2, kOptY + (kOptH + kOptGap) * i, kOptW, options[i], i == std::clamp(fileBox.choice, 0, 2));
+        } else {
+            file(slot, kInY0 + kMargin, true);
+            const char* ask = "DELETE THIS FILE";
+            const int x0 = (img.w - ((int)std::strlen(ask) + 1) * 8) / 2;
+            drawText(img, nes, x0, 130, ask);
+            drawBits(img, kQuestion, x0 + (int)std::strlen(ask) * 8, 130, kWhite);
+            const int w = 56, gap = 12, x = (img.w - (2 * w + gap)) / 2;                       // YES and NO: one size, side by side in the middle
+            button(x, 152, w, "YES", fileBox.choice == 1); button(x + w + gap, 152, w, "NO", fileBox.choice != 1);        // (NO is the default)
+        }
     }
-    img.heightPerScale = Ppu::H;
     overlay.images.push_back(std::move(img));
 }
 

@@ -109,11 +109,16 @@ original picture.
 ### Menus
 The inventory appears whole; SELECT in it asks "SAVE AND QUIT?".
 
-The file select picks a save file first (setting `file_menu`, on by default; movies before version 3 replay without it). Up / down or SELECT move the
-cursor over the three files only, A or START chooses. A file that exists opens a box in the place of the game's REGISTER and ELIMINATION lines (which are
-hidden): PLAY, DELETE, BACK; DELETE asks "DELETE <name>? YES / NO" with NO preselected, B goes back. An empty file starts the game's name registration with
-that file's line ready; START finishes the registration wherever the cursor is. Playing presses START on the file; registering and deleting run the
-game's own modes (registration, elimination and the way back to the file select) in frames the player does not see, so only the game writes the saves.
+The file select picks a save file first (setting `file_menu`, on by default; movies before version 3 replay without it). The compositor redraws the
+screen from the game's own pixels: the three files in outlined boxes spread evenly over the blue frame (the same room above, below and at both sides), the game's
+REGISTER and ELIMINATION lines hidden. The cursor is the game's heart inside the box under it, and that box takes the heart's colour (the others are white).
+Up / down or SELECT move it, A or START chooses. A file that exists moves to the top box alone, in the heart's colour; under it three same-size boxes one above
+the other, PLAY, DELETE, BACK (up / down move the heart, B closes), with the room for the heart kept on the right too. DELETE asks "DELETE THIS FILE? YES / NO"
+with two same-size boxes side by side in the middle, NO preselected, B goes back. An empty file starts the game's name registration, redrawn as a centred
+screen: the title, only the new file at twice the size (with the heart) and the letter board; START finishes the registration wherever the cursor is. The
+button that chose the file stays away from the game until it is let go. While the game builds these screens (and between them) the picture is covered in
+black. Playing presses START on the file; registering and deleting run the game's own modes (registration, elimination and the way back to the file select) in
+frames the player does not see, so only the game writes the saves.
 
 The inventory (Start) appears whole (the unused black rows above its title hold the hint "SELECT - SAVE AND QUIT" in the game's own font). SELECT asks for confirmation first: a small box in the middle of the window ("ARE YOU SURE YOU WANT TO SAVE AND QUIT?" with YES and NO, NO highlighted) opens over the inventory; left and right pick (YES on the left, NO on the right), A confirms (YES fades to black and saves as usual, NO closes the box), B closes it too, and the game sees no buttons while it is up. `F10` still saves at once inside a framed box on top
 of the dimmed game picture (the overworld view, a cave or a dungeon), without the slide-down/slide-up animation. The
@@ -278,7 +283,7 @@ Saving works as in the game (SAVE on the game over screen) plus SAVE AND QUIT in
 
 - **SAVE AND QUIT.** SELECT in the inventory opens a box in the middle of the window ("ARE YOU SURE YOU WANT TO SAVE AND QUIT?", YES / NO, NO highlighted); left and right pick, A confirms (YES fades to black and saves as usual), B closes it, and the game sees no buttons while it is up (see Menus).
 - **`F10`** saves at once inside a framed box on top of the dimmed game picture (the overworld view, a cave or a dungeon), without the inventory's slide animation.
-- **The fog map.** Discoveries and solved mazes are saved next to the ROM as `<romname>.fog` (per save slot; a different player name in a slot starts a fresh map), only when the game itself saves; discoveries made since the last save are dropped when you load a file or quit without saving (see Fog of war).
+- **The fog map.** Discoveries and solved mazes are saved next to the ROM as `<romname>.fog` (per save slot; a different player name in a slot starts a fresh map, and so does a deleted or newly registered file), only when the game itself saves; discoveries made since the last save are dropped when you load a file or quit without saving (see Fog of war).
 
 ## 7. Performance and tools
 

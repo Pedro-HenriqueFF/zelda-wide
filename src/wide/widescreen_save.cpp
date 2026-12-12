@@ -10,6 +10,7 @@ void Widescreen::prepareFrame(Nes& nes) {
     maskCandleAtBorder(nes);
     patchSaveSlotHearts(nes);
     patchFileSelectLines(nes);
+    trackSaveSlots(nes);
     stairsPrepare(nes);
     // Loading the slot that was saved inside a dungeon: start in the dungeon (its first room), as if entering it from the
     // overworld room it was entered from.
@@ -97,6 +98,28 @@ void Widescreen::syncFogSlot(Nes& nes, int slot) {
         std::memcpy(fogName[slot], name, 8);
         fogNameValid[slot] = true;
     }
+}
+
+void Widescreen::forgetFog(int slot) {
+    if (slot < 0 || slot > 2) return;
+    std::memset(fogBits[slot], 0, 16); fogNameValid[slot] = false;
+    std::memset(fogSaved[slot], 0, 16); fogSavedValid[slot] = false;
+    fogDirty = true;                                         // (the file is written again without it)
+}
+
+void Widescreen::trackSaveSlots(Nes& nes) {
+    // The fog belongs to a save file, but it is stored by slot and player name: delete a file (or make a new one) and register the same name again,
+    // and the new game would inherit the old map. The game's menus show which files exist (IsSaveSlotActive) when they are up and updating (before that the
+    // flags are stale): a file that appeared or disappeared since the last look loses its fog. (Elimination, registration, and the save-file-first menu all end up here.)
+    const uint8_t mode = nes.ram[kGameMode];
+    const bool up = nes.ram[kIsUpdatingMode] != 0, menu = (mode == kModeFileSelect && nes.ram[kGameSubmode] == 0 && up) || ((mode == kModeRegister || mode == kModeElimination) && up);
+    if (!menu) return;
+    for (int s = 0; s < 3; s++) {
+        const bool now = nes.ram[kIsSaveSlotActive + s] != 0;
+        if (slotsSeen && now != slotWasActive[s]) forgetFog(s);
+        slotWasActive[s] = now;
+    }
+    slotsSeen = true;
 }
 
 void Widescreen::commitFog(Nes& nes, int slot) {

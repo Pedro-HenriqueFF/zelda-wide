@@ -3,7 +3,9 @@
 What changed for the player, newest first. Each entry is a milestone (a git tag `mN` marks it). Details of the current behaviour are in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## 135
-- File select, save file first: up / down move over the three files, A chooses. A file that exists opens a box (PLAY, DELETE, BACK; DELETE asks "YES / NO", NO first); an empty file opens the game's name registration with that file ready, and Start finishes it. The REGISTER and ELIMINATION lines are hidden. Playing, registering and deleting all run the game's own code, so the saves are written by the game. `file_menu = off` in the settings file restores the original menu.
+- File select, save file first: the three files sit in outlined boxes spread evenly over the frame (the heart cursor inside the box, which takes the heart's colour); up / down move, A chooses. A file that exists moves to the top alone with PLAY, DELETE and BACK in boxes under it (DELETE asks "YES / NO", NO first; the two boxes are the same size, side by side); an empty file opens the game's name registration as a centred screen with only that new file, shown bigger, and Start finishes it. The REGISTER and ELIMINATION lines are hidden, and the game's half-built screens between these menus are covered in black. Playing, registering and deleting all run the game's own code, so the saves are written by the game. `file_menu = off` in the settings file restores the original menu.
+- A deleted save file (or a new one) takes its explored map with it: registering the same name again in that slot starts unexplored. This also holds for the game's own elimination screen.
+- The NAME / LIFE text of the file select frame is no longer cut off at the bottom.
 - Movies recorded before this version replay with the original file select (movie format version 3 marks the new one).
 
 ## 134

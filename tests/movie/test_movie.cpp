@@ -389,9 +389,8 @@ int main() {
         setup(false, true, true);                                                  // browse: starts on the first file that exists, moves over the three files only
         press(0); CHECK_EQ(box.slot, 1); CHECK_EQ(box.phase, 0);
         CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3);                                   // the game's cursor is parked on REGISTER (always chosen), so it never moves ours
-        CHECK_EQ(ramOf(zelda::kSpriteRam), 0x74);                                  // the heart is drawn at the file's line
-        CHECK_EQ(press(BTN_DOWN), BTN_DOWN); CHECK_EQ(box.slot, 2); CHECK_EQ(ramOf(zelda::kSpriteRam), 0x8C);
-        press(BTN_DOWN); CHECK_EQ(box.slot, 0); CHECK_EQ(ramOf(zelda::kSpriteRam), 0x5C);      // (an empty file can be under the cursor)
+        CHECK_EQ(press(BTN_DOWN), BTN_DOWN); CHECK_EQ(box.slot, 2);
+        press(BTN_DOWN); CHECK_EQ(box.slot, 0);       // (an empty file can be under the cursor)
         press(BTN_UP); CHECK_EQ(box.slot, 2);
         CHECK_EQ(press(BTN_START), 0);                                             // the game never sees START / SELECT here
         CHECK_EQ(box.phase, (int)filemenu::kOptions);                              // (START chose the used file)
@@ -401,6 +400,22 @@ int main() {
         press(BTN_A);                                                              // an empty file: the game's registration, the file ready
         CHECK(hidden); CHECK_EQ(ramOf(zelda::kGameMode), zelda::kModeRegister); CHECK_EQ(ramOf(zelda::kIsUpdatingMode), 1); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 0);
         CHECK(game.loaded < 0 && game.deleted.empty());
+        {   // the A / START that chose the empty file must not reach the game's registration (a letter typed / the registration ended at once)
+            const uint8_t keys[2] = {BTN_A, BTN_START};
+            for (int k = 0; k < 2; k++) {
+                setup(true, true, false); filemenu::buttons(nes, box, 0, 0, hidden, stepGame); box.slot = 2;
+                uint8_t out = filemenu::buttons(nes, box, keys[k], keys[k], hidden, stepGame);          // the press: registration runs, the game sees nothing of it
+                CHECK(hidden); CHECK_EQ(out, 0); CHECK_EQ(ramOf(zelda::kGameMode), zelda::kModeRegister); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 2); CHECK_EQ(box.regSlot, 2);
+                for (int f = 0; f < 3; f++) {                                                           // still held: still nothing
+                    out = filemenu::buttons(nes, box, keys[k], 0, hidden, stepGame);
+                    CHECK_EQ(out, 0); nes.pad1 = out; game(nes);
+                }
+                CHECK_EQ(game.ended, 0); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 2);
+                CHECK_EQ(filemenu::buttons(nes, box, 0, 0, hidden, stepGame), 0);                        // let go
+                CHECK_EQ(filemenu::buttons(nes, box, keys[k], keys[k], hidden, stepGame), keys[k]);      // a new press is the game's (START: the registration ends)
+                CHECK_EQ(ramOf(zelda::kCurSaveSlot), k == 1 ? 3 : 2);
+            }
+        }
         setup(true, false, false); box.slot = 0; press(0);                          // two free files: the game starts on the first one, SELECT moves on to the chosen one
         press(BTN_DOWN); press(BTN_DOWN); CHECK_EQ(box.slot, 2);
         press(BTN_A); CHECK_EQ(ramOf(zelda::kGameMode), zelda::kModeRegister); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 2);
@@ -421,7 +436,7 @@ int main() {
         press(BTN_A);                                                              // YES: the game's own elimination, then its way back to the file select
         CHECK(hidden); CHECK_EQ(game.deleted.size(), (size_t)1); CHECK_EQ(game.deleted[0], 1); CHECK_EQ(game.ended, 1);
         CHECK(filemenu::ready(nes)); CHECK_EQ(ramOf(zelda::kIsSaveSlotActive + 1), 0); CHECK(ramOf(zelda::kIsSaveSlotActive) && ramOf(zelda::kIsSaveSlotActive + 2));
-        CHECK_EQ(box.slot, 1); CHECK_EQ(box.phase, 0); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3); CHECK_EQ(ramOf(zelda::kSpriteRam), 0x74);   // the cursor stays on the empty file
+        CHECK_EQ(box.slot, 1); CHECK_EQ(box.phase, 0); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 3); // the cursor stays on the empty file
         setup(true, true, true); nes.ram[zelda::kGameSubmode] = 1; box.phase = 1; box.ready = true;      // the game has taken over (loading): the box is gone, nothing is touched
         CHECK_EQ(press(BTN_A), BTN_A); CHECK_EQ(box.phase, 0); CHECK_EQ(ramOf(zelda::kCurSaveSlot), 0);
         // START ends the registration wherever the cursor is; elsewhere nothing changes
@@ -433,6 +448,22 @@ int main() {
         setup(true, true, true); press(0); filemenu::Step deaf = [](Nes&) {}; int guard = 0; filemenu::Step counting = [&](Nes&) { guard++; };
         box.slot = 1; box.phase = filemenu::kConfirm; box.choice = 1; nes.pad1 = 0; filemenu::step(nes, box, BTN_A, BTN_A, hidden, counting);
         CHECK(guard > 0 && guard < 2000); CHECK(hidden); (void)deaf;
+        {   // a deleted (or new) file takes its explored map with it: the next game in that slot, same name or not, starts unexplored
+            auto n4 = std::make_unique<Nes>(); auto w4h = std::make_unique<Widescreen>(); Widescreen& w4 = *w4h; std::string e4;
+            CHECK(n4->cart.loadFromMemory(makeFakeZeldaRom(), e4)); CHECK(w4.init(*n4, e4)); w4.enabled = true;
+            auto menuUp = [&](int a0, int a1, int a2, bool updating) { n4->ram[zelda::kGameMode] = zelda::kModeFileSelect; n4->ram[zelda::kGameSubmode] = 0; n4->ram[zelda::kIsUpdatingMode] = updating;
+                                                                         n4->ram[zelda::kIsSaveSlotActive] = a0; n4->ram[zelda::kIsSaveSlotActive + 1] = a1; n4->ram[zelda::kIsSaveSlotActive + 2] = a2; w4.prepareFrame(*n4); };
+            menuUp(1, 1, 0, true);                                                       // the first look: nothing is forgotten
+            w4.setDiscoveredForTest(0, 5, true); w4.setDiscoveredForTest(1, 6, true);
+            menuUp(1, 1, 0, true); CHECK(w4.discoveredForTest(0, 5) && w4.discoveredForTest(1, 6));
+            menuUp(0, 1, 0, false); CHECK(w4.discoveredForTest(0, 5));                   // flags of a menu that is still building are not trusted
+            menuUp(0, 1, 0, true);                                                       // file 0 deleted
+            CHECK(!w4.discoveredForTest(0, 5)); CHECK(w4.discoveredForTest(1, 6)); CHECK(w4.fogFileDirty());
+            w4.setDiscoveredForTest(0, 7, true); menuUp(0, 1, 0, true); CHECK(w4.discoveredForTest(0, 7));   // (nothing changed: kept)
+            menuUp(1, 1, 0, true); CHECK(!w4.discoveredForTest(0, 7));                   // a new file in that slot starts clean
+            w4.setDiscoveredForTest(1, 8, true); n4->ram[zelda::kGameMode] = zelda::kModeElimination;      // the game's own elimination screen counts too
+            n4->ram[zelda::kIsSaveSlotActive + 1] = 0; w4.prepareFrame(*n4); CHECK(!w4.discoveredForTest(1, 6) && !w4.discoveredForTest(1, 8));
+        }
         {   // Session: the menu is wired in (on: the box, the cursor parked, START / SELECT kept from the game; off: the old cross + A)
             auto nes3 = std::make_unique<Nes>(); auto wide3 = std::make_unique<Widescreen>(); auto sh3 = std::make_unique<ShadowSet>(); std::string err3;
             CHECK(nes3->cart.loadFromMemory(gameRom(), err3)); nes3->reset(); wide3->shadows = sh3.get();
@@ -481,15 +512,45 @@ int main() {
             w.enabled = true;
             n2->ram[zelda::kGameMode] = zelda::kModeFileSelect;
             for (int a = 0; a < 0x400; a++) n2->cart.ppuWrite((uint16_t)a, 0xFF);           // font tiles $00-$3F: every pixel set (the fixture has no art)
-            Canvas out; int boxes[3] = {0, 0, 0};
+            const uint32_t mark = 0x00123456;
+            auto overlayOf = [&](int frames) -> const OverlayImage* {
+                Canvas out; for (int k = 0; k < frames; k++) w.render(*n2, 16.0 / 9.0, out);
+                for (const OverlayImage& im : w.overlay.images) if (im.w == Ppu::W && im.h == Ppu::H && im.heightPerScale == Ppu::H) return &im;
+                return nullptr;
+            };
+            auto px = [&](const OverlayImage* im, int x, int y) { return im->pixels[(size_t)y * im->w + x]; };
+            auto whites = [&](const OverlayImage* im) { int n = 0; for (uint32_t p : im->pixels) n += (p & 0xFFFFFF) == 0xFCFCFC; return n; };
+            n2->ppu.fbColor[(87 + 24 * 2 + 3) * Ppu::W + 60] = mark;                       // a pixel of file 2's line (x 60, 3 rows down)
+            w.fileBox = Widescreen::FileBox();
+            { const OverlayImage* im = overlayOf(3);                                        // the file select is not up yet: the screen is covered (no half-built screen)
+              CHECK(im && px(im, 100, 100) == 0xFF000000 && px(im, 0, 0) == 0xFF000000 && im->sharpScale); }
+            w.fileBox.ready = true; w.fileBox.slot = 1; int counts[3] = {0, 0, 0};
             for (int ph = 0; ph < 3; ph++) {
-                w.fileBox.phase = ph; w.fileBox.choice = ph == 2 ? 1 : 0; w.fileBox.slot = 0;
-                for (int k = 0; k < 3; k++) w.render(*n2, 16.0 / 9.0, out);
-                for (const OverlayImage& im : w.overlay.images) if (im.w == Ppu::W && im.h == Ppu::H && im.heightPerScale == Ppu::H) {
-                    for (uint32_t p : im.pixels) boxes[ph] += (p & 0xFFFFFF) == 0xFCFCFC ? 1 : 0;
-                }
+                w.fileBox.phase = ph; w.fileBox.choice = ph == 2 ? 1 : 0;
+                const OverlayImage* im = overlayOf(3); CHECK(im != nullptr);
+                if (im) counts[ph] = whites(im);
             }
-            CHECK_EQ(boxes[0], 0); CHECK(boxes[1] > 100); CHECK(boxes[2] > 100); CHECK(boxes[1] != boxes[2]);   // nothing while no box is open; options and question differ
+            CHECK(counts[0] > 100 && counts[1] > 100 && counts[2] > 100); CHECK(counts[0] != counts[1] && counts[1] != counts[2]);
+            w.fileBox.phase = 0; { const OverlayImage* im = overlayOf(3);                    // browsing: file 2's pixel in the third box (y 77 + 84), moved right
+                CHECK(im && px(im, 65, 161 + 7 + 3) == (0xFF000000 | mark)); CHECK(im && px(im, 100, 130) == 0xFF000000);
+                CHECK(im && px(im, 100, 77 + 42) == 0xFFB71E7B);                              // the chosen file (1) has a box in the heart's colour ...
+                CHECK(im && px(im, 100, 77) == 0xFFFCFCFC && px(im, 100, 161) == 0xFFFCFCFC); // ... the others a white one
+                CHECK(im && px(im, 100, 70) == 0 && px(im, 100, 71) == 0 && px(im, 100, 72) == 0xFF000000);   // (the NAME / LIFE text of the frame is not covered)
+                CHECK(im && px(im, 37, 77 + 17) == 0xFFFCFCFC && px(im, 218, 77 + 17) == 0xFFFCFCFC);   // equal room left and right of the boxes (8 from the frame) ...
+                CHECK(im && px(im, 36, 100) == 0xFF000000 && px(im, 220, 100) == 0xFF000000 && px(im, 100, 195) == 0xFF000000 && px(im, 100, 196) == 0xFF000000); }
+            w.fileBox.slot = 2; w.fileBox.phase = 1; { const OverlayImage* im = overlayOf(3);   // chosen: that file alone, on top
+                CHECK(im && px(im, 65, 77 + 7 + 3) == (0xFF000000 | mark)); CHECK(im && px(im, 65, 161 + 7 + 3) == 0xFF000000); }
+            w.fileBox.phase = 2; { const OverlayImage* im = overlayOf(3);                       // the question: YES and NO the same size, side by side in the middle
+                int left = -1, right = -1; for (int x = 0; x < 256; x++) if (px(im, x, 152) == 0xFFFCFCFC || px(im, x, 152) == 0xFFB71E7B) { if (left < 0) left = x; right = x; }
+                CHECK(left + right == 255 || left + right == 254); CHECK(right - left + 1 == 2 * 56 + 12); }
+            n2->ram[zelda::kGameMode] = zelda::kModeRegister; n2->ram[zelda::kIsUpdatingMode] = 1; n2->ram[zelda::kCurSaveSlot] = 2;   // the name registration: only the new file, bigger, on a black screen
+            n2->ppu.fbColor[(46 + 24 * 2 + 5) * Ppu::W + 90] = mark;
+            w.fileBox.regSlot = 2; { const OverlayImage* im = overlayOf(3);
+                CHECK(im && px(im, 55, 63 + 5 * 2) == (0xFF000000 | mark) && px(im, 56, 63 + 5 * 2 + 1) == (0xFF000000 | mark)); CHECK(im && px(im, 90, 46 + 24 * 2 + 5) == 0xFF000000);
+                int hearts = 0; if (im) for (uint32_t p : im->pixels) hearts += p == 0xFFB71E7B; CHECK(hearts > 50); }
+            w.fileBox.regSlot = -1; { const OverlayImage* im = overlayOf(3); CHECK(im && px(im, 100, 100) == 0xFF000000); }      // (registration not up yet: covered)
+            n2->ram[zelda::kGameMode] = zelda::kModeTitle; n2->ram[zelda::kGameSubmode] = 0; CHECK(overlayOf(3) == nullptr);     // the title screen is the game's own
+            n2->ram[zelda::kGameSubmode] = 1; CHECK(overlayOf(3) != nullptr);                                                  // (the file check after a registration: covered)
         }
     }
 

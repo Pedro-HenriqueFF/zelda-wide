@@ -6,7 +6,6 @@
 
 namespace filemenu {
 namespace {
-constexpr uint8_t kCursorYs[kSlots] = {0x5C, 0x74, 0x8C};      // Mode1CursorSpriteYs (Z_02.asm): the heart's Y for each save file
 constexpr int kRegisterEntry = 3, kEliminateEntry = 4;           // the file select's entries after the three files (CurSaveSlot)
 constexpr int kMaxWait = 300;                                    // frames to wait for a mode to be up (the init of a mode takes about 10)
 constexpr int kMaxSelects = 5;
@@ -54,6 +53,11 @@ bool ready(const Nes& nes) {
 
 uint8_t step(Nes& nes, Widescreen::FileBox& box, uint8_t input, uint8_t pressed, bool& hidden, const Step& frame) {
     hidden = false;
+    const uint8_t raw = input;
+    box.swallow &= raw; input &= (uint8_t)~box.swallow;           // buttons held since a scripted run stay away from the game until they are let go (else the A that chose
+                                                                   // the file would type a letter, the START that chose it would end the registration)
+    auto& cur = nes.ram[zelda::kCurSaveSlot];
+    if (nes.ram[zelda::kGameMode] == zelda::kModeRegister && nes.ram[zelda::kIsUpdatingMode]) { if (cur < kSlots) box.regSlot = cur; } else box.regSlot = -1;
     if (!ready(nes)) { box.phase = kNone; box.choice = 0; box.ready = false; return input; }    // (the cursor's file is kept for the next time)
     if (!box.ready) {                                           // the file select has just come up: start on a file that exists
         box.ready = true; box.phase = kNone; box.choice = 0;
@@ -71,8 +75,8 @@ uint8_t step(Nes& nes, Widescreen::FileBox& box, uint8_t input, uint8_t pressed,
             if (active(nes, slot)) { box.phase = kOptions; box.choice = kPlay; }
             else {
                 runRegister(nes, slot, frame);                   // the game's registration, the free file ready
-                hidden = true;
-                box.phase = kNone; box.choice = 0; box.ready = false;
+                hidden = true; box.swallow = raw; input = 0;
+                box.phase = kNone; box.choice = 0; box.ready = false; box.regSlot = slot;
             }
         }
     } else if (box.phase == kOptions) {
@@ -92,16 +96,18 @@ uint8_t step(Nes& nes, Widescreen::FileBox& box, uint8_t input, uint8_t pressed,
         else if (ok) {
             if (box.choice == 1) {
                 const bool done = runDelete(nes, slot, frame);
-                hidden = true;
+                hidden = true; box.swallow = raw; input = 0;
                 box.phase = kNone; box.choice = 0; box.ready = done;         // (the cursor stays on the file that is gone)
             } else { box.phase = kOptions; box.choice = kDelete; }
         }
     }
-    if (ready(nes)) {                                           // the game's own cursor is parked on REGISTER (always allowed); ours is drawn over it
-        nes.ram[zelda::kCurSaveSlot] = kRegisterEntry;
-        nes.ram[zelda::kSpriteRam] = kCursorYs[box.slot];
-    }
+    if (ready(nes)) cur = kRegisterEntry;                       // the game's own cursor is parked on REGISTER (always allowed: it never moves on by itself); ours is drawn by the compositor
     return input;
+}
+
+uint8_t buttons(Nes& nes, Widescreen::FileBox& box, uint8_t input, uint8_t pressed, bool& hidden, const Step& frame) {
+    input = step(nes, box, input, pressed, hidden, frame);
+    return hidden ? input : registrationButtons(nes, input, pressed);
 }
 
 uint8_t registrationButtons(Nes& nes, uint8_t input, uint8_t pressed) {

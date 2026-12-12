@@ -123,6 +123,8 @@ public:
     bool dumpEdges(const char* path);
     bool dumpSquares(const char* txtPath, const char* bmpPath);                 // (Delete key) the game's squares as a labelled picture and as text
     const OverworldMap& overworldMap() const { return map; }                    // (tests)
+    bool discoveredForTest(int slot, int room) const { return slot >= 0 && slot <= 2 && room >= 0 && room <= 127 && (fogBits[slot][room >> 3] & (1 << (room & 7))); }
+    bool fogFileDirty() const { return fogDirty; }
     void setDiscoveredForTest(int slot, int room, bool on) { if (slot < 0 || slot > 2 || room < 0 || room > 127) return; if (on) fogBits[slot][room >> 3] |= (uint8_t)(1 << (room & 7)); else fogBits[slot][room >> 3] &= (uint8_t)~(1 << (room & 7)); }
     std::vector<uint32_t> wSrcBuf;                                              // waterPass: the picture as it was
     std::vector<int16_t> wAxis;                                                 // waterPass scratch (mirror axis per pixel)
@@ -262,8 +264,10 @@ public:
     bool saveConfirmInput(const Nes& nes, uint8_t pressed);
     bool saveConfirm = false, saveConfirmYes = false;   // the box is open; YES is the highlighted answer (NO is the default)
     // File select, save file first (setting file_menu; the logic is app/file_menu.h): the compositor hides the game's REGISTER / ELIMINATION lines and
-    // draws the box. phase 0 none, 1 options (choice 0 PLAY, 1 DELETE, 2 BACK), 2 the delete question (choice 0 NO, 1 YES); slot = the file under the cursor.
-    struct FileBox { int phase = 0, choice = 0, slot = 0; bool ready = false; } fileBox;
+    // redraws the file select (outlined boxes, the box of the chosen file with its options) and the name registration (only the new file).
+    // phase 0 browsing, 1 options (choice 0 PLAY, 1 DELETE, 2 BACK), 2 the delete question (choice 0 NO, 1 YES); slot = the file under the cursor;
+    // ready = the file select is up; regSlot = the file in the name registration (-1 outside it); swallow = buttons held since a scripted run (kept from the game).
+    struct FileBox { int phase = 0, choice = 0, slot = 0, regSlot = -1; bool ready = false; uint8_t swallow = 0; } fileBox;
     bool fileMenu = true;
     bool fileMenuOn() const { return enabled && fileMenu; }
     void requestSave(Nes& nes);              // starts the game's own save (mode $0D) from gameplay; false-safe in other modes
@@ -306,6 +310,9 @@ private:
     bool fogDirty = false;              // the committed fog changed: the file needs writing
     void commitFog(Nes& nes, int slot);
     void revertFog();
+    bool slotsSeen = false; bool slotWasActive[3] = {};      // the save files that exist, as the game's menus showed them last (see trackSaveSlots)
+    void forgetFog(int slot);                               // a file was deleted or made new: its explored map goes with it
+    void trackSaveSlots(Nes& nes);
 
     // glide state
     bool glideActive = false;
